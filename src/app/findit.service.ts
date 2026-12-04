@@ -1,0 +1,380 @@
+import { Injectable } from '@angular/core';
+import { CAT, Item, Notif, SEED, SEED_USERS, Tipo, User } from './models';
+
+/** Estado global de la app. */
+@Injectable({ providedIn: 'root' })
+export class FinditService {
+  user: User | null = null;
+  users: User[] = SEED_USERS.map(u => ({ ...u }));
+  categorias: string[] = Object.keys(CAT);
+  notifs: Notif[] = [
+    { t: 'Posible coincidencia: Termo azul', s: 'Hace 5 min', u: 1 },
+    { t: 'Tu solicitud de recuperación fue aprobada', s: 'Ayer', u: 0 }
+  ];
+
+  // Filtros de la pantalla de inicio
+  filt: 'all' | Tipo = 'all';
+  q = '';
+  fCat = '';
+  fLugar = '';
+  fFecha = '';
+  fEstado: 'activo' | 'recuperado' | 'todos' = 'activo';
+
+  online = navigator.onLine;
+  items: Item[] = SEED.slice();
+  queue: Item[] = [];
+  install = true;
+  push = false;
+  last: Item | null = null;
+  toastMsg = '';
+  private toastTimer: any;
+  tema: 'auto' | 'claro' | 'oscuro' = 'auto';   // apariencia elegida
+  campusOk = false;     // verificación del campus con QR (solo en memoria)
+  private recovery: { email: string; code: string; exp: number } | null = null;
+
+  constructor() {
+    try {
+      const s = JSON.parse(localStorage.getItem('findit') || 'null');
+      if (s) {
+        this.items = s.items || this.items;
+        this.queue = s.queue || [];
+        if (s.users && s.users.length) this.users = s.users;
+        if (s.categorias && s.categorias.length) this.categorias = s.categorias;
+      }
+      const em = localStorage.getItem('findit-session');
+      if (em) this.user = this.users.find(u => u.email === em) || null;
+    } catch { /* sin datos guardados */ }
+
+    try {
+      const t = localStorage.getItem('findit-tema');
+      if (t === 'claro' || t === 'oscuro') this.tema = t;
+    } catch { /* ignorar */ }
+    this.aplicarTema();
+
+    window.addEventListener('offline', () => { if (this.online) this.setOnline(false); });
+    window.addEventListener('online', () => { if (!this.online) this.setOnline(true); });
+  }
+
+  save(): void {
+    try {
+      localStorage.setItem('findit', JSON.stringify({
+        items: this.items, queue: this.queue, users: this.users, categorias: this.categorias
+      }));
+    } catch { /* ignorar */ }
+  }
+
+  toast(m: string): void {
+    this.toastMsg = m;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => (this.toastMsg = ''), 2600);
+  }
+
+  // =================== APARIENCIA (claro / oscuro) ===================
+
+  /** true si ahora mismo se está viendo en modo oscuro */
+  get esOscuro(): boolean {
+    return this.tema === 'oscuro' || (this.tema === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  }
+
+  alternarTema(): void {
+    this.tema = this.esOscuro ? 'claro' : 'oscuro';
+    try { localStorage.setItem('findit-tema', this.tema); } catch { /* ignorar */ }
+    this.aplicarTema();
+  }
+
+  private aplicarTema(): void {
+    const raiz = document.documentElement;
+    if (this.tema === 'auto') raiz.removeAttribute('data-theme');
+    else raiz.setAttribute('data-theme', this.tema === 'oscuro' ? 'dark' : 'light');
+  }
+
+  // =================== CUENTAS ===================
+
+  get isAdmin(): boolean { return this.user?.rol === 'admin'; }
+
+  /** SHA-256 de "correo:contraseña" (la contraseña nunca se guarda). */
+  async hash(email: string, pass: string): Promise<string> {
+    const data = new TextEncoder().encode(email.trim().toLowerCase() + ':' + pass);
+    const buf = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  private setSession(u: User | null): void {
+    this.user = u;
+    try {
+      if (u) localStorage.setItem('findit-session', u.email);
+      else localStorage.removeItem('findit-session');
+    } catch { /* ignorar */ }
+  }
+
+  findUser(email: string): User | undefined {
+    const e = email.trim().toLowerCase();
+    return this.users.find(u => u.email.toLowerCase() === e);
+  }
+
+  /** Devuelve null si todo salió bien, o el mensaje de error. */
+  async login(email: string, pass: string, mat = ''): Promise<string | null> {
+    if (!email.trim() || !pass) return 'Completa correo y contraseña';
+    const u = this.findUser(email);
+    if (!u || u.hash !== (await this.hash(u.email, pass))) return 'Correo o contraseña incorrectos';
+    if (mat.trim() && u.mat && mat.trim() !== u.mat) return 'La matrícula no coincide con la cuenta';
+    this.setSession(u);
+    return null;
+  }
+
+  async register(nombre: string, email: string, pass: string, pass2: string, mat: string): Promise<string | null> {
+    nombre = nombre.trim();
+    email = email.trim().toLowerCase();
+    if (!nombre) return 'Escribe tu nombre';
+    if (!/^\S+@\S+\.\S+$/.test(email)) return 'Escribe un correo válido';
+    if (pass.length < 8) return 'La contraseña debe tener al menos 8 caracteres';
+    if (pass !== pass2) return 'Las contraseñas no coinciden';
+    if (this.findUser(email)) return 'Ya existe una cuenta con ese correo';
+    const u: User = { nombre, email, mat: mat.trim() || undefined, rol: 'user', hash: await this.hash(email, pass) };
+    this.users.push(u);
+    this.save();
+    this.setSession(u);
+    return null;
+  }
+
+  logout(): void { this.setSession(null); }
+
+  /** Recuperación de contraseña. Sin servidor de correo, el código se muestra en pantalla (demo). */
+  startRecovery(email: string): string | null {
+    const u = this.findUser(email);
+    if (!u) return null;
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    this.recovery = { email: u.email, code, exp: Date.now() + 10 * 60 * 1000 };
+    return code;
+  }
+
+  async finishRecovery(code: string, pass: string, pass2: string): Promise<string | null> {
+    const r = this.recovery;
+    if (!r || Date.now() > r.exp) return 'El código venció, solicita uno nuevo';
+    if (code.trim() !== r.code) return 'Código incorrecto';
+    if (pass.length < 8) return 'La contraseña debe tener al menos 8 caracteres';
+    if (pass !== pass2) return 'Las contraseñas no coinciden';
+    const u = this.findUser(r.email);
+    if (!u) return 'Cuenta no encontrada';
+    u.hash = await this.hash(u.email, pass);
+    this.save();
+    this.recovery = null;
+    return null;
+  }
+
+  async updateProfile(nombre: string, mat: string, pass: string, pass2: string): Promise<string | null> {
+    const u = this.user;
+    if (!u) return 'Sin sesión';
+    if (!nombre.trim()) return 'El nombre no puede estar vacío';
+    if (pass || pass2) {
+      if (pass.length < 8) return 'La contraseña debe tener al menos 8 caracteres';
+      if (pass !== pass2) return 'Las contraseñas no coinciden';
+      u.hash = await this.hash(u.email, pass);
+    }
+    u.nombre = nombre.trim();
+    u.mat = mat.trim() || undefined;
+    this.save();
+    return null;
+  }
+
+  deleteUser(email: string): void {
+    this.users = this.users.filter(u => u.email !== email);
+    this.save();
+    this.toast('Usuario eliminado');
+  }
+
+  // =================== REPORTES ===================
+
+  allItems(): Item[] { return this.queue.concat(this.items); }
+
+  get hasUnread(): boolean { return this.notifs.some(n => n.u); }
+
+  esAutor(it: Item): boolean { return !!this.user && it.autor === this.user.email; }
+
+  /** Publicaciones que el usuario actual puede ver (las "por revisar" solo las ve su autor o un admin). */
+  visibles(): Item[] {
+    return this.allItems().filter(i => i.moderacion !== 'revision' || this.isAdmin || this.esAutor(i));
+  }
+
+  /** Números del panel de administración. */
+  get stats(): { activos: number; revision: number; recuperados: number; usuarios: number } {
+    const todos = this.allItems();
+    return {
+      activos: todos.filter(i => i.moderacion !== 'revision' && (i.estado || 'activo') === 'activo').length,
+      revision: todos.filter(i => i.moderacion === 'revision').length,
+      recuperados: todos.filter(i => i.estado === 'recuperado').length,
+      usuarios: this.users.length
+    };
+  }
+
+  /** Un usuario marca una publicación como inapropiada o falsa. */
+  marcarRevision(it: Item): void {
+    it.moderacion = 'revision';
+    this.save();
+    this.toast('Gracias. Un administrador revisará la publicación');
+  }
+
+  /** El administrador aprueba una publicación en revisión. */
+  aprobar(it: Item): void {
+    delete it.moderacion;
+    this.save();
+    this.toast('Publicación aprobada');
+  }
+
+  solicitar(it: Item): void {
+    const em = this.user?.email;
+    if (!em) return;
+    it.solicitudes = it.solicitudes || [];
+    if (!it.solicitudes.includes(em)) it.solicitudes.push(em);
+    this.save();
+    this.toast('Solicitud de recuperación enviada');
+  }
+
+  contactar(_it: Item): void {
+    this.toast('Mensaje enviado de forma segura. Tus datos no se comparten');
+  }
+
+  confirmarRecuperacion(it: Item): void {
+    it.estado = 'recuperado';
+    this.save();
+    this.toast('Objeto marcado como recuperado');
+  }
+
+  eliminarItem(id: number): void {
+    this.items = this.items.filter(i => i.id !== id);
+    this.queue = this.queue.filter(i => i.id !== id);
+    if (this.last && this.last.id === id) this.last = null;
+    this.save();
+    this.toast('Publicación eliminada');
+  }
+
+  limpiarFiltros(): void {
+    this.q = '';
+    this.filt = 'all';
+    this.fCat = '';
+    this.fLugar = '';
+    this.fFecha = '';
+    this.fEstado = 'activo';
+  }
+
+  // =================== CATEGORÍAS ===================
+
+  private validaCat(n: string, ignorar = ''): string | null {
+    if (!n) return 'Escribe un nombre';
+    if (this.categorias.some(c => c !== ignorar && c.toLowerCase() === n.toLowerCase())) return 'Esa categoría ya existe';
+    return null;
+  }
+
+  addCat(nombre: string): boolean {
+    const n = nombre.trim();
+    const err = this.validaCat(n);
+    if (err) { this.toast(err); return false; }
+    this.categorias.push(n);
+    this.save();
+    this.toast('Categoría agregada');
+    return true;
+  }
+
+  renameCat(viejo: string, nuevo: string): boolean {
+    const n = nuevo.trim();
+    const err = this.validaCat(n, viejo);
+    if (err) { this.toast(err); return false; }
+    this.categorias = this.categorias.map(c => (c === viejo ? n : c));
+    this.allItems().forEach(i => { if (i.cat === viejo) i.cat = n; });
+    this.save();
+    this.toast('Categoría actualizada');
+    return true;
+  }
+
+  deleteCat(nombre: string): void {
+    if (nombre === 'Otros') return;
+    this.categorias = this.categorias.filter(c => c !== nombre);
+    if (!this.categorias.includes('Otros')) this.categorias.push('Otros');
+    this.allItems().forEach(i => { if (i.cat === nombre) i.cat = 'Otros'; });
+    this.save();
+    this.toast('Categoría eliminada');
+  }
+
+  // =================== COINCIDENCIAS, NOTIFICACIONES, CONEXIÓN ===================
+
+  private words(s: string): string[] {
+    return s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/\W+/).filter(w => w.length > 3);
+  }
+
+  matches(it: Item): { o: Item; sc: number }[] {
+    return this.items
+      .filter(o => o.tipo !== it.tipo && o.cat === it.cat && o.estado !== 'recuperado' && o.moderacion !== 'revision')
+      .map(o => {
+        const a = this.words(it.titulo + ' ' + it.desc);
+        const b = this.words(o.titulo + ' ' + o.desc);
+        const sh = a.filter(w => b.includes(w)).length;
+        const sc = 55 + sh * 12 + (o.lugar.toLowerCase() === it.lugar.toLowerCase() ? 15 : 0);
+        return { o, sc: Math.min(sc, 98) };
+      })
+      .sort((x, y) => y.sc - x.sc);
+  }
+
+  notify(title: string, body?: string): void {
+    this.notifs.unshift({ t: title + (body ? ' · ' + body : ''), s: 'Ahora', u: 1 });
+    try {
+      if (this.push && 'Notification' in window && Notification.permission === 'granted') {
+        if (navigator.serviceWorker && navigator.serviceWorker.getRegistration) {
+          navigator.serviceWorker.getRegistration().then(r => {
+            if (r) r.showNotification(title, { body, icon: 'icons/icon-192.png' });
+            else new Notification(title, { body });
+          });
+        } else {
+          new Notification(title, { body });
+        }
+      }
+    } catch { /* ignorar */ }
+  }
+
+  askPush(): void {
+    this.push = true;
+    this.toast('Notificaciones activadas');
+    try {
+      if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+    } catch { /* ignorar */ }
+  }
+
+  setOnline(v: boolean): void {
+    this.online = v;
+    if (v) {
+      const n = this.queue.length;
+      if (n) {
+        this.items = this.queue.concat(this.items);
+        this.queue = [];
+        this.save();
+      }
+      this.notify('Conexión restablecida', n ? n + ' reporte(s) enviado(s)' : '');
+      this.toast(n ? 'Conexión restablecida · ' + n + ' reporte(s) enviado(s)' : 'Conexión restablecida');
+    } else {
+      this.toast('Sin conexión: tus reportes se guardarán en el dispositivo');
+    }
+  }
+
+  addReport(it: Item): string {
+    if (this.online) {
+      this.items.unshift(it);
+      this.last = it;
+      this.save();
+      this.toast('Reporte publicado');
+      if (this.matches(it).length) this.notifs.unshift({ t: 'Posible coincidencia: ' + it.titulo, s: 'Ahora', u: 1 });
+      return '/coincidencias';
+    }
+    this.queue.unshift(it);
+    this.save();
+    this.toast('Guardado localmente (pendiente)');
+    return '/inicio';
+  }
+
+  resetDemo(): void {
+    this.items = SEED.slice();
+    this.queue = [];
+    this.last = null;
+    this.categorias = Object.keys(CAT);
+    this.save();
+    this.toast('Datos reiniciados');
+  }
+}

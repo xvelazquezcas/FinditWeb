@@ -1,0 +1,1453 @@
+/* =========================================
+   1. VARIABLES Y CONFIGURACIÓN GENERAL
+   Paleta: crema + azul petróleo + naranja
+========================================= */
+
+:root {
+    --bg: #faf6ee;
+    --card: #fffdf8;
+    --tx: #1f2d33;
+    --mut: #7b8587;
+    --pri: #1f4e5f;
+    --pri2: #173f4d;
+    --on-pri: #ffffff;
+    --beige: #efe6d8;
+    --lost: #d1581f;
+    --found: #1f4e5f;
+    --bd: #ebe2d2;
+    --warn: #c98a1b;
+    --serif: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+    --sh: 0 1px 2px rgba(70, 50, 20, .05), 0 8px 22px -12px rgba(70, 50, 20, .2);
+    --sh-lg: 0 2px 4px rgba(70, 50, 20, .06), 0 18px 40px -18px rgba(70, 50, 20, .3);
+    --r: 18px;
+    color-scheme: light;
+    box-sizing: border-box;
+}
+
+* {
+    box-sizing: border-box;
+}
+
+html {
+    scroll-padding-top: calc(env(safe-area-inset-top, 0px) + 72px);
+    scroll-behavior: smooth;
+}
+
+body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--tx);
+    font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+}
+
+::selection {
+    background: color-mix(in srgb, var(--pri) 25%, transparent);
+}
+
+:focus-visible {
+    outline: 3px solid color-mix(in srgb, var(--pri) 50%, transparent);
+    outline-offset: 2px;
+}
+
+/* =========================================
+   2. TEMA OSCURO (cálido)
+========================================= */
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+        color-scheme: dark;
+        --bg: #141a1b;
+        --card: #1b2325;
+        --tx: #efe9dc;
+        --mut: #98a3a4;
+        --pri: #6bb7c9;
+        --pri2: #4f9fb3;
+        --on-pri: #0d2229;
+        --beige: #263133;
+        --lost: #f2915f;
+        --found: #6bb7c9;
+        --bd: #2a3638;
+        --warn: #e7b04d;
+        --sh: 0 1px 2px rgba(0, 0, 0, .35), 0 10px 26px -14px rgba(0, 0, 0, .6);
+        --sh-lg: 0 2px 4px rgba(0, 0, 0, .4), 0 18px 40px -16px rgba(0, 0, 0, .75);
+    }
+}
+
+/* Modo oscuro elegido con el botón (aunque el dispositivo esté en modo claro) */
+:root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #141a1b;
+    --card: #1b2325;
+    --tx: #efe9dc;
+    --mut: #98a3a4;
+    --pri: #6bb7c9;
+    --pri2: #4f9fb3;
+    --on-pri: #0d2229;
+    --beige: #263133;
+    --lost: #f2915f;
+    --found: #6bb7c9;
+    --bd: #2a3638;
+    --warn: #e7b04d;
+    --sh: 0 1px 2px rgba(0, 0, 0, .35), 0 10px 26px -14px rgba(0, 0, 0, .6);
+    --sh-lg: 0 2px 4px rgba(0, 0, 0, .4), 0 18px 40px -16px rgba(0, 0, 0, .75);
+}
+
+/* =========================================
+   3. ESTRUCTURA PRINCIPAL
+========================================= */
+
+#app {
+    max-width: 430px;
+    margin: 0 auto;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--bg);
+    position: relative;
+}
+
+main {
+    flex: 1;
+    padding: 6px 16px 110px;
+}
+
+main.narrow {
+    max-width: 720px;
+    width: 100%;
+    margin: 0 auto;
+}
+
+/* Aparición suave de cada pantalla */
+router-outlet ~ * {
+    display: block;
+    animation: aparecer .3s ease both;
+}
+
+@keyframes aparecer {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: none; }
+}
+
+/* Pantallas sin sesión (login, registro, recuperar): tarjeta centrada */
+#app.nologin main {
+    flex: none;
+    width: calc(100% - 28px);
+    max-width: 420px;
+    margin: 6px auto 40px;
+    padding: 26px 22px 22px;
+    background: var(--card);
+    border: 1px solid var(--bd);
+    border-radius: 26px;
+    box-shadow: var(--sh-lg);
+}
+
+/* =========================================
+   4. ENCABEZADO (sin línea inferior)
+========================================= */
+
+header {
+    position: sticky;
+    top: 0;
+    z-index: 8;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 20px 10px;
+    padding-top: calc(16px + env(safe-area-inset-top, 0px));
+    color: var(--tx);
+    background: color-mix(in srgb, var(--bg) 85%, transparent);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+}
+
+header h1 {
+    margin: 0;
+    font-family: var(--serif);
+    font-size: 28px;
+    font-weight: 600;
+    letter-spacing: -.01em;
+    line-height: 1.1;
+}
+
+.hola {
+    margin-left: auto;
+    font-size: 13.5px;
+    color: var(--mut);
+}
+
+/* Opción del menú lateral (solo se ve en computadora) */
+nav .tema-nav {
+    display: none;
+}
+
+/* Botón de modo claro / oscuro */
+.tema-btn {
+    width: 38px;
+    height: 38px;
+    flex: none;
+    border: 0;
+    border-radius: 50%;
+    background: var(--beige);
+    color: var(--tx);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: filter .15s, transform .15s;
+}
+
+.tema-btn:hover { filter: brightness(.95); }
+.tema-btn:active { transform: scale(.94); }
+
+header .tema-btn { margin-left: 10px; }
+
+
+#app.nologin header {
+    justify-content: center;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    padding-top: calc(28px + env(safe-area-inset-top, 0px));
+}
+
+.net {
+    font-size: 12px;
+    border: 1px solid var(--bd);
+    border-radius: 20px;
+    padding: 4px 10px;
+    background: transparent;
+    color: var(--tx);
+    cursor: pointer;
+}
+
+.net.off {
+    background: var(--warn);
+    color: #222;
+    border-color: var(--warn);
+}
+
+/* =========================================
+   5. MENÚ DE NAVEGACIÓN
+   Móvil: barra flotante. Computadora: panel lateral.
+========================================= */
+
+nav {
+    position: fixed;
+    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    left: 50%;
+    transform: translateX(-50%);
+    width: calc(100% - 24px);
+    max-width: 406px;
+    display: flex;
+    background: color-mix(in srgb, var(--card) 92%, transparent);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    border: 1px solid var(--bd);
+    border-radius: 24px;
+    box-shadow: var(--sh-lg);
+    padding: 6px;
+    gap: 2px;
+    z-index: 6;
+}
+
+nav button {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 3px;
+    border: 0;
+    border-radius: 18px;
+    background: none;
+    color: var(--mut);
+    padding: 8px 2px;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .2s, color .2s, transform .15s;
+}
+
+nav button b {
+    display: block;
+    font-size: 20px;
+    font-weight: 400;
+}
+
+nav button .ic {
+    position: relative;
+    display: flex;
+}
+
+nav button:hover {
+    color: var(--tx);
+}
+
+nav button:active {
+    transform: scale(.95);
+}
+
+nav button.on {
+    background: var(--beige);
+    color: var(--pri);
+    font-weight: 700;
+}
+
+nav .dot {
+    position: absolute;
+    top: -2px;
+    right: -3px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--lost);
+    border: 2px solid var(--card);
+}
+
+nav button.on .dot {
+    border-color: var(--beige);
+}
+
+/* =========================================
+   6. TARJETAS Y ELEMENTOS
+========================================= */
+
+.card {
+    background: var(--card);
+    border: 1px solid var(--bd);
+    border-radius: var(--r);
+    padding: 14px;
+    margin-bottom: 12px;
+    box-shadow: var(--sh);
+}
+
+.row {
+    display: flex;
+    gap: 12px;
+}
+
+.thumb {
+    width: 68px;
+    height: 68px;
+    border-radius: 14px;
+    background: var(--beige);
+    color: var(--pri);
+    object-fit: cover;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    flex: none;
+}
+
+.mut {
+    color: var(--mut);
+    font-size: 13px;
+}
+
+/* Etiquetas en forma de píldora */
+.tag {
+    display: inline-block;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: .06em;
+    border-radius: 999px;
+    padding: 3px 9px;
+}
+
+.tag.lost {
+    background: color-mix(in srgb, var(--lost) 14%, transparent);
+    color: var(--lost);
+}
+
+.tag.found {
+    background: color-mix(in srgb, var(--found) 14%, transparent);
+    color: var(--found);
+}
+
+.tag.pend {
+    background: color-mix(in srgb, var(--warn) 20%, transparent);
+    color: color-mix(in srgb, var(--warn) 65%, var(--tx));
+}
+
+.tag.rec {
+    background: color-mix(in srgb, var(--pri) 15%, transparent);
+    color: var(--pri);
+}
+
+/* ----- Tarjeta de objeto (cuadrícula) ----- */
+
+.item {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    background: var(--card);
+    border: 1px solid var(--bd);
+    border-radius: var(--r);
+    overflow: hidden;
+    cursor: pointer;
+    box-shadow: var(--sh);
+    transition: transform .2s, box-shadow .2s;
+}
+
+.item:hover {
+    transform: translateY(-3px);
+    box-shadow: var(--sh-lg);
+}
+
+.band {
+    height: 88px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--beige);
+    color: var(--pri);
+}
+
+.band img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.ibody {
+    padding: 12px 14px 14px;
+}
+
+.it {
+    font-weight: 700;
+    font-size: 15px;
+    line-height: 1.25;
+    margin-bottom: 2px;
+}
+
+.ist {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 6px;
+}
+
+.st {
+    font-size: 13.5px;
+    font-weight: 600;
+}
+
+.st.lost { color: var(--lost); }
+.st.found { color: var(--found); }
+
+/* ----- Tarjeta compacta (coincidencias) ----- */
+
+.mini {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+    background: var(--card);
+    border: 1px solid var(--bd);
+    border-radius: 14px;
+    cursor: pointer;
+    transition: border-color .15s;
+}
+
+.mini:hover {
+    border-color: color-mix(in srgb, var(--pri) 45%, var(--bd));
+}
+
+.card > app-item-card .mini {
+    border: 0;
+    padding: 0;
+}
+
+.mthumb {
+    width: 42px;
+    height: 42px;
+    border-radius: 11px;
+    background: var(--beige);
+    color: var(--pri);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    object-fit: cover;
+}
+
+.minfo {
+    flex: 1;
+    min-width: 0;
+}
+
+.minfo b {
+    display: block;
+    font-size: 14px;
+    line-height: 1.25;
+}
+
+.pct {
+    color: var(--lost);
+    font-weight: 700;
+    font-size: 15px;
+}
+
+.solo {
+    max-width: 240px;
+    margin-bottom: 12px;
+}
+
+/* =========================================
+   7. FORMULARIOS
+========================================= */
+
+input,
+select,
+textarea {
+    width: 100%;
+    padding: 11px 14px;
+    border: 1px solid var(--bd);
+    border-radius: 12px;
+    background: var(--card);
+    color: var(--tx);
+    font: inherit;
+    margin: 6px 0 14px;
+    transition: border-color .15s, box-shadow .15s;
+}
+
+input::placeholder,
+textarea::placeholder {
+    color: color-mix(in srgb, var(--mut) 80%, transparent);
+}
+
+input:focus,
+select:focus,
+textarea:focus {
+    outline: none;
+    border-color: var(--pri);
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--pri) 16%, transparent);
+}
+
+input:disabled {
+    opacity: .6;
+    cursor: not-allowed;
+}
+
+label {
+    display: block;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--mut);
+    margin-top: 2px;
+}
+
+/* Campos con ícono a la izquierda */
+.has-ic {
+    padding-left: 40px;
+    background-repeat: no-repeat;
+    background-position: 13px center;
+    background-size: 17px;
+}
+
+.ic-search { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a9294' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.5-3.5'/%3E%3C/svg%3E"); }
+.ic-tag    { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a9294' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12V4h8l10 10-8 8z'/%3E%3Ccircle cx='7.5' cy='8.5' r='1'/%3E%3C/svg%3E"); }
+.ic-grid   { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a9294' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='6' height='6' rx='1'/%3E%3Crect x='14' y='4' width='6' height='6' rx='1'/%3E%3Crect x='4' y='14' width='6' height='6' rx='1'/%3E%3Crect x='14' y='14' width='6' height='6' rx='1'/%3E%3C/svg%3E"); }
+.ic-pin    { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a9294' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 21s7-6.2 7-11a7 7 0 10-14 0c0 4.8 7 11 7 11z'/%3E%3Ccircle cx='12' cy='10' r='2.5'/%3E%3C/svg%3E"); }
+.ic-mail   { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a9294' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 4h16a2 2 0 012 2v12a2 2 0 01-2 2H4a2 2 0 01-2-2V6a2 2 0 012-2z'/%3E%3Cpath d='M22 6l-10 7L2 6'/%3E%3C/svg%3E"); }
+.ic-id     { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a9294' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2'/%3E%3Ccircle cx='9' cy='11' r='2'/%3E%3Cpath d='M14 10h4M14 14h4M6 16c.5-1.5 5.5-1.5 6 0'/%3E%3C/svg%3E"); }
+.ic-lock   { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a9294' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='11' width='16' height='10' rx='2'/%3E%3Cpath d='M8 11V7a4 4 0 018 0v4'/%3E%3C/svg%3E"); }
+.ic-cal    { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a9294' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='5' width='16' height='15' rx='2'/%3E%3Cpath d='M4 10h16M9 3v4M15 3v4'/%3E%3C/svg%3E"); }
+
+/* =========================================
+   8. BOTONES
+========================================= */
+
+.btn {
+    width: 100%;
+    border: 0;
+    border-radius: 12px;
+    background: var(--pri);
+    color: var(--on-pri);
+    padding: 13px 18px;
+    font: inherit;
+    font-size: 15.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: transform .15s, filter .15s, background .15s;
+}
+
+.btn:hover {
+    filter: brightness(1.1);
+}
+
+.btn:active {
+    transform: scale(.98);
+}
+
+.btn.sec,
+.btn.beige {
+    background: var(--beige);
+    color: var(--tx);
+}
+
+.btn.sec:hover,
+.btn.beige:hover {
+    filter: brightness(.97);
+}
+
+.btn.sm {
+    width: auto;
+    padding: 8px 16px;
+    font-size: 13.5px;
+    border-radius: 999px;
+    flex: none;
+}
+
+/* =========================================
+   9. INICIO: BÚSQUEDA Y FILTROS
+========================================= */
+
+.topbar {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin: 4px 0 12px;
+}
+
+.search {
+    flex: 1;
+}
+
+.search input {
+    margin: 0;
+    padding-top: 12px;
+    padding-bottom: 12px;
+    border-radius: 14px;
+}
+
+.btn.rep {
+    width: auto;
+    flex: none;
+    padding: 12px 20px;
+    border-radius: 14px;
+    white-space: nowrap;
+}
+
+.chips {
+    display: flex;
+    gap: 8px;
+    margin: 0 0 16px;
+    flex-wrap: wrap;
+    align-items: center;
+}
+
+.chip {
+    border: 0;
+    background: var(--beige);
+    color: var(--tx);
+    border-radius: 999px;
+    padding: 7px 15px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+}
+
+.chip:hover {
+    filter: brightness(.97);
+}
+
+.chip.on {
+    background: var(--pri);
+    color: var(--on-pri);
+}
+
+/* Filtros que se ven como píldoras */
+.chip.sel {
+    width: auto;
+    margin: 0;
+    box-shadow: none;
+}
+
+.chip.sel:focus {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--pri) 25%, transparent);
+}
+
+.chip.w-lugar { width: 110px; }
+.chip.w-fecha { width: 138px; }
+
+/* =========================================
+   10. REPORTAR OBJETO
+========================================= */
+
+.split {
+    display: block;
+}
+
+.split-side {
+    margin-top: 22px;
+}
+
+.side-title {
+    font-weight: 700;
+    font-size: 14.5px;
+    margin-bottom: 12px;
+}
+
+.spark {
+    color: var(--lost);
+}
+
+.pills {
+    display: flex;
+    gap: 8px;
+    margin: 4px 0 14px;
+}
+
+.pill {
+    border: 0;
+    border-radius: 999px;
+    padding: 7px 20px;
+    background: var(--beige);
+    color: var(--tx);
+    font: inherit;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+}
+
+.pill.on {
+    background: var(--pri);
+    color: var(--on-pri);
+}
+
+.photo {
+    height: 108px;
+    border: 1.5px dashed var(--lost);
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--lost) 3%, var(--card));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--lost);
+    margin: 0 0 16px;
+    overflow: hidden;
+    cursor: pointer;
+    font-weight: 600;
+    transition: background .15s;
+}
+
+.photo:hover {
+    background: color-mix(in srgb, var(--lost) 8%, var(--card));
+}
+
+.photo-in {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.photo img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.grid2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 14px;
+}
+
+.btn.pub {
+    width: auto;
+    padding: 12px 24px;
+    margin-top: 6px;
+    border-radius: 14px;
+}
+
+/* =========================================
+   11. BANNERS Y BARRAS
+========================================= */
+
+.banner {
+    background: var(--beige);
+    border-radius: var(--r);
+    padding: 14px 16px;
+    margin-bottom: 14px;
+}
+
+.bar {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--beige);
+    overflow: hidden;
+}
+
+.bar i {
+    display: block;
+    height: 100%;
+    border-radius: 999px;
+    background: var(--pri);
+}
+
+.offbar {
+    background: color-mix(in srgb, var(--warn) 16%, var(--card));
+    border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent);
+    color: var(--tx);
+    border-radius: 14px;
+    padding: 11px 14px;
+    margin-bottom: 14px;
+    font-size: 14px;
+}
+
+/* =========================================
+   12. MENSAJES EMERGENTES
+========================================= */
+
+.toast {
+    position: fixed;
+    left: 50%;
+    bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    background: var(--tx);
+    color: var(--bg);
+    padding: 11px 18px;
+    border-radius: 999px;
+    font-size: 14px;
+    font-weight: 600;
+    box-shadow: var(--sh-lg);
+    z-index: 20;
+    max-width: 90%;
+    animation: aparecer .25s ease both;
+}
+
+/* =========================================
+   13. TÍTULOS, TABLAS Y ADMINISTRACIÓN
+========================================= */
+
+h2 {
+    font-family: var(--serif);
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: -.01em;
+    margin: 6px 0 14px;
+}
+
+details.card summary {
+    cursor: pointer;
+    list-style-position: inside;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+}
+
+td {
+    padding: 9px 6px;
+    border-bottom: 1px solid var(--bd);
+    vertical-align: top;
+}
+
+tr:last-child td {
+    border-bottom: 0;
+}
+
+td:first-child {
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.ok {
+    color: var(--pri);
+    font-weight: 700;
+}
+
+.adm-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 4px;
+}
+
+.adm-head h2 {
+    margin: 6px 0;
+}
+
+.stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 12px;
+    margin: 10px 0 18px;
+}
+
+.stat {
+    background: var(--card);
+    border: 1px solid var(--bd);
+    border-radius: 14px;
+    padding: 12px 16px;
+}
+
+.stat .num {
+    font-family: var(--serif);
+    font-size: 32px;
+    line-height: 1.15;
+}
+
+.table-wrap {
+    overflow-x: auto;
+    background: var(--card);
+    border: 1px solid var(--bd);
+    border-radius: var(--r);
+}
+
+.tbl {
+    font-size: 14px;
+    min-width: 520px;
+}
+
+.tbl th {
+    text-align: left;
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--mut);
+    padding: 14px 16px 10px;
+}
+
+.tbl td {
+    padding: 13px 16px;
+    border-top: 1px solid var(--bd);
+    border-bottom: 0;
+    vertical-align: middle;
+}
+
+.tbl td:first-child {
+    font-weight: 600;
+    white-space: normal;
+}
+
+.acts {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+
+/* =========================================
+   14. LISTAS
+========================================= */
+
+.list {
+    display: grid;
+    gap: 14px;
+    grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+}
+
+/* =========================================
+   14b. PANTALLAS SIN SESIÓN, COINCIDENCIAS Y DETALLE
+========================================= */
+
+/* La marca va dentro de la tarjeta, no en el encabezado */
+#app.nologin header {
+    display: none;
+}
+
+#app.nologin main {
+    margin-top: calc(26px + env(safe-area-inset-top, 0px));
+}
+
+.brand {
+    text-align: center;
+    padding: 2px 0 14px;
+}
+
+.logo-sq {
+    width: 68px;
+    height: 68px;
+    margin: 0 auto 12px;
+    border-radius: 20px;
+    background: var(--pri);
+    color: var(--on-pri);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 12px 26px -14px color-mix(in srgb, var(--pri) 90%, transparent);
+}
+
+.brand-name {
+    font-family: var(--serif);
+    font-size: 34px;
+    font-weight: 600;
+    letter-spacing: -.01em;
+    line-height: 1.1;
+}
+
+.brand-title {
+    margin: 8px 0 0;
+    font-size: 21px;
+}
+
+.brand p {
+    margin: 6px auto 0;
+    max-width: 240px;
+    font-size: 14px;
+}
+
+.brand.sm .logo-sq {
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
+    margin-bottom: 8px;
+}
+
+.brand.sm .brand-name {
+    font-size: 26px;
+}
+
+.or {
+    text-align: center;
+    color: var(--mut);
+    font-size: 13px;
+    margin: 12px 0;
+}
+
+.btn-ic {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+}
+
+.link-or {
+    color: var(--lost);
+}
+
+/* Avisos */
+.offnote {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    background: var(--beige);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin: 2px 0 12px;
+    font-size: 13.5px;
+}
+
+.offnote svg {
+    color: var(--lost);
+}
+
+.callout {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--pri);
+    color: var(--on-pri);
+    border-radius: 16px;
+    padding: 15px 18px;
+    margin: 8px 0 14px;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.spark-w {
+    font-size: 18px;
+}
+
+/* Detalle del objeto */
+.hero {
+    height: 150px;
+    border-radius: 20px;
+    background: var(--beige);
+    color: var(--pri);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    margin-bottom: 14px;
+}
+
+.hero img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.pillt {
+    display: inline-block;
+    border-radius: 999px;
+    padding: 5px 14px;
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.pillt.found {
+    background: var(--found);
+    color: var(--on-pri);
+}
+
+.pillt.lost {
+    background: var(--lost);
+    color: #fff;
+}
+
+.pillt.cat {
+    background: var(--beige);
+    color: var(--mut);
+    font-weight: 500;
+}
+
+h2.dt {
+    margin: 12px 0 4px;
+    font-size: 25px;
+}
+
+.desc {
+    color: var(--mut);
+    margin: 4px 0 12px;
+}
+
+.meta {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 8px 0;
+    font-size: 14.5px;
+}
+
+.meta svg {
+    color: var(--lost);
+    flex: none;
+}
+
+/* =========================================
+   15. DISEÑO PARA TABLETAS
+========================================= */
+
+@media (min-width: 700px) {
+    #app {
+        max-width: 900px;
+    }
+
+    nav {
+        max-width: 560px;
+    }
+
+    .list {
+        grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    }
+
+    body {
+        font-size: 15.5px;
+    }
+}
+
+/* =========================================
+   16. DISEÑO PARA COMPUTADORAS
+   Panel lateral con la marca y el menú
+========================================= */
+
+@media (min-width: 1024px) {
+
+    #app {
+        max-width: none;
+        margin: 0;
+        display: grid;
+        grid-template-columns: 236px 1fr;
+        grid-template-rows: 104px 1fr;
+        background-image: linear-gradient(to right, transparent 235px, var(--bd) 235px 236px, transparent 236px);
+    }
+
+    #app.nologin {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto 1fr;
+        background-image: none;
+    }
+
+    header {
+        grid-column: 1;
+        grid-row: 1;
+        flex-direction: column;
+        align-items: flex-start;
+        justify-content: flex-start;
+        gap: 4px;
+        padding: 30px 26px 0;
+        background: transparent;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+    }
+
+    #app.nologin header {
+        align-items: center;
+    }
+
+    header h1 {
+        font-size: 32px;
+    }
+
+    .hola {
+        margin-left: 0;
+    }
+
+    /* El modo claro/oscuro va como una opción más del menú lateral */
+    header .tema-btn {
+        display: none;
+    }
+
+    nav .tema-nav {
+        display: flex;
+        margin-top: auto;
+    }
+
+    nav {
+        position: sticky;
+        grid-column: 1;
+        grid-row: 2;
+        top: 104px;
+        left: auto;
+        bottom: auto;
+        transform: none;
+        width: auto;
+        max-width: none;
+        height: calc(100vh - 104px);
+        flex-direction: column;
+        gap: 4px;
+        padding: 8px 16px 24px;
+        align-self: start;
+        background: transparent;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+        -webkit-backdrop-filter: none;
+        backdrop-filter: none;
+        overflow-y: auto;
+    }
+
+    nav button {
+        flex: 0 0 auto;
+        flex-direction: row;
+        align-items: center;
+        gap: 14px;
+        text-align: left;
+        padding: 11px 14px;
+        font-size: 15px;
+        font-weight: 500;
+        border-radius: 12px;
+    }
+
+    nav button:hover {
+        background: color-mix(in srgb, var(--beige) 60%, transparent);
+    }
+
+    nav button.on {
+        font-weight: 600;
+        color: var(--tx);
+    }
+
+    nav button .ic svg {
+        width: 21px;
+        height: 21px;
+    }
+
+    main {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+        padding: 26px 44px 50px;
+        max-width: 1100px;
+    }
+
+    #app.nologin main {
+        grid-column: 1;
+        grid-row: 2;
+        justify-self: center;
+        align-self: start;
+        margin-top: 8px;
+    }
+
+    .split {
+        display: grid;
+        grid-template-columns: minmax(0, 1.55fr) minmax(250px, 1fr);
+        gap: 36px;
+    }
+
+    .split-side {
+        margin-top: 0;
+        padding-left: 32px;
+        border-left: 1px solid var(--bd);
+    }
+
+    .list {
+        grid-template-columns: repeat(3, 1fr);
+    }
+
+    .toast {
+        bottom: 32px;
+    }
+}
+
+@media (min-width: 1400px) {
+    .list {
+        grid-template-columns: repeat(4, 1fr);
+    }
+}
+
+/* En celular el botón de reportar ya está en el menú */
+@media (max-width: 1023px) {
+    .btn.rep {
+        display: none;
+    }
+
+    .pills {
+        gap: 4px;
+        padding: 4px;
+        background: var(--beige);
+        border-radius: 14px;
+    }
+
+    .pill {
+        flex: 1;
+        padding: 10px;
+        border-radius: 11px;
+        background: transparent;
+    }
+
+    .pill.on {
+        background: var(--pri);
+        color: var(--on-pri);
+    }
+
+    .split-side {
+        display: none;
+    }
+
+    .btn.pub {
+        width: 100%;
+    }
+}
+
+/* En computadora la tarjeta de login queda más abajo */
+@media (min-width: 1024px) {
+    #app.nologin main {
+        margin-top: 56px;
+    }
+}
+
+@media (max-width: 480px) {
+    .grid2 {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* =========================================
+   17. ANGULAR, ENLACES Y ACCESIBILIDAD
+========================================= */
+
+app-root { display: block; }
+app-item-card { display: block; }
+
+a {
+    color: var(--pri);
+    font-weight: 600;
+    text-decoration: none;
+}
+
+a:hover {
+    text-decoration: underline;
+}
+
+/* Respeta a quien desactiva las animaciones en su dispositivo */
+@media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+        animation: none !important;
+        transition: none !important;
+        scroll-behavior: auto !important;
+    }
+}
+
+/* =========================================
+   18. LOGIN, REGISTRO Y RECUPERAR MÁS COMPACTOS
+   Para que quepan en la pantalla sin desplazarse
+========================================= */
+
+#app.nologin main {
+    max-width: 400px;
+    padding: 20px 22px 18px;
+    margin-top: calc(14px + env(safe-area-inset-top, 0px));
+}
+
+#app.nologin .brand {
+    padding: 0 0 8px;
+}
+
+#app.nologin .logo-sq {
+    width: 52px;
+    height: 52px;
+    margin-bottom: 8px;
+    border-radius: 16px;
+}
+
+#app.nologin .logo-sq svg {
+    width: 30px;
+    height: 30px;
+}
+
+#app.nologin .brand-name {
+    font-size: 28px;
+}
+
+#app.nologin .brand-title {
+    margin-top: 4px;
+    font-size: 19px;
+}
+
+#app.nologin .brand p {
+    max-width: none;
+    margin-top: 4px;
+    font-size: 13px;
+}
+
+#app.nologin label {
+    font-size: 12px;
+}
+
+#app.nologin input {
+    padding-top: 9px;
+    padding-bottom: 9px;
+    margin: 4px 0 10px;
+}
+
+#app.nologin .btn {
+    padding: 11px 16px;
+    font-size: 15px;
+}
+
+#app.nologin .or {
+    margin: 8px 0;
+}
+
+#app.nologin .card {
+    padding: 10px 12px;
+    margin-bottom: 8px;
+}
+
+/* En computadora la tarjeta queda centrada en la pantalla */
+@media (min-width: 1024px) {
+    #app.nologin main {
+        margin-top: 0;
+        align-self: center;
+    }
+}
