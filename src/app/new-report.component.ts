@@ -84,22 +84,31 @@ export class NewReportComponent {
     return this.fi.matches(borrador).slice(0, 5);
   }
 
-  pick(ev: Event): void {
-    const file = (ev.target as HTMLInputElement).files?.[0];
-    if (!file) return;
-    // Protección de archivos: solo imágenes JPG, PNG o WEBP de hasta 3 MB
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
-      this.fi.toast('Formato no permitido. Usa JPG, PNG o WEBP');
-      return;
-    }
-    if (file.size > 3 * 1024 * 1024) {
-      this.fi.toast('La imagen pesa más de 3 MB');
-      return;
-    }
-    const r = new FileReader();
-    r.onload = () => { this.foto = r.result as string; };
-    r.readAsDataURL(file);
+  
+pick(ev: Event): void {
+  const file = (ev.target as HTMLInputElement).files?.[0];
+  if (!file) return;
+
+  // PROTECCIÓN DE ARCHIVOS: SOLO JPG, PNG O WEBP DE HASTA 10 MB
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+    this.fi.toast('Formato no permitido. Usa JPG, PNG o WEBP');
+    return;
   }
+
+  // LÍMITE MÁXIMO DE 10 MB
+  const maxSize = 10 * 1024 * 1024;
+
+  if (file.size > maxSize) {
+    this.fi.toast('La imagen pesa más de 10 MB. Selecciona una imagen más pequeña.');
+    return;
+  }
+
+  const r = new FileReader();
+  r.onload = () => {
+    this.foto = r.result as string;
+  };
+  r.readAsDataURL(file);
+}
 
   submit(): void {
     const t = this.f.t.trim();
