@@ -14,10 +14,6 @@ import { BrandComponent } from './brand.component';
 
     <p class="mut" style="text-align:center">Escribe el código de 6 números que enviamos a <b>{{ fi.pendingEmail }}</b>.</p>
 
-    <div class="card">
-      <div class="mut">Modo demostración: como no hay servidor de correo, tu código es <b>{{ fi.pendingCode }}</b> (vence en 10 minutos).</div>
-    </div>
-
     <label>Código de verificación</label>
     <input class="code-input" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="······"
            [ngModel]="codigo" (ngModelChange)="soloNumeros($event)" (keyup.enter)="entregar()">
