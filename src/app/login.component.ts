@@ -28,6 +28,7 @@ import { SvgComponent } from './svg.component';
       <a class="link-or" routerLink="/recuperar">¿Olvidaste tu contraseña?</a>
     </p>
     <p class="mut" style="text-align:center;margin:8px 0 0">¿No tienes cuenta? <a class="link-or" routerLink="/registro">Crear cuenta</a></p>
+    <p class="mut" style="text-align:center;margin:8px 0 0"><a class="link-or" routerLink="/comunidades">← Volver a comunidades</a></p>
   `
 })
 export class LoginComponent {
@@ -35,11 +36,15 @@ export class LoginComponent {
   private router = inject(Router);
   iconQr = QR;
   email = '';
-  mat = '';
   pw = '';
 
   async login(): Promise<void> {
-    const err = await this.fi.login(this.email, this.pw, this.mat);
+    const err = await this.fi.login(this.email, this.pw);
+    if (err === 'NO_VERIFICADA') {
+      this.fi.toast('Tu cuenta aún no está verificada. Escribe el código');
+      this.router.navigate(['/verificar']);
+      return;
+    }
     if (err) { this.fi.toast(err); return; }
     this.fi.toast('Sesión iniciada');
     this.router.navigate(['/inicio']);

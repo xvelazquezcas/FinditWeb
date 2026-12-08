@@ -22,6 +22,7 @@ export interface User {
   mat?: string;
   hash: string;            // SHA-256 de "correo:contraseña" (la contraseña nunca se guarda en texto)
   rol: 'user' | 'admin';
+  verificado?: boolean;    // false = cuenta creada pero sin confirmar el código de 6 dígitos
 }
 
 /** Íconos SVG (contenido interno) por categoría */
@@ -46,11 +47,24 @@ export const SEED: Item[] = [
 
 /** Cuentas de demostración.
  *  alumno@findit.edu.mx / Alumno123   |   admin@findit.edu.mx / Admin123 */
+/** Cuentas de demostración.
+ * Alumno: 5323100074@correcaminos.uts.edu.mx / Dulce_13
+ * Admin: admin@findit.edu.mx / Admin123
+ */
 export const SEED_USERS: User[] = [
-  { nombre: 'Alumno Demo', email: 'alumno@findit.edu.mx', mat: '2024001234', rol: 'user',
-    hash: '12b43e854caf43ab52f5a2b6fcb516ef504feece6273f6cf22774dc5b2832fc0' },
-  { nombre: 'Administrador', email: 'admin@findit.edu.mx', rol: 'admin',
-    hash: '6e35ece67092878a272772ffbfe750a12b85aed014e9afb7aed0e0c2e9843a7f' }
+  {
+    nombre: 'Alumno Demo',
+    email: '5323100074@correcaminos.uts.edu.mx',
+    mat: '5323100074',
+    rol: 'user',
+    hash: '875db65b35d583ba04007360413c5a40c0e5ea255228444c73a5ab927a9cd553'
+  },
+  {
+    nombre: 'Administrador',
+    email: 'admin@findit.edu.mx',
+    rol: 'admin',
+    hash: '6e35ece67092878a272772ffbfe750a12b85aed014e9afb7aed0e0c2e9843a7f'
+  }
 ];
 
 /** Íconos sueltos (contenido interno de un SVG de 24x24) */
