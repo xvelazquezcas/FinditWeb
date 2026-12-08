@@ -34,35 +34,63 @@ export class FinditService {
   private pending: { email: string; code: string; exp: number } | null = null;   // verificación de cuenta nueva
 
   constructor() {
-    try {
-      const s = JSON.parse(localStorage.getItem('findit') || 'null');
-      if (s) {
-        this.items = s.items || this.items;
-        this.queue = s.queue || [];
-        if (s.users && s.users.length) this.users = s.users;
-        if (s.categorias && s.categorias.length) this.categorias = s.categorias;
+  try {
+    const guardado = localStorage.getItem('findit');
+
+    if (guardado) {
+      const s = JSON.parse(guardado);
+
+      this.items = Array.isArray(s.items) ? s.items : SEED.slice();
+      this.queue = Array.isArray(s.queue) ? s.queue : [];
+
+      if (Array.isArray(s.users) && s.users.length) {
+        this.users = s.users;
       }
-      const em = localStorage.getItem('findit-session');
-      if (em) this.user = this.users.find(u => u.email === em) || null;
-    } catch { /* sin datos guardados */ }
 
-    try {
-      const t = localStorage.getItem('findit-tema');
-      if (t === 'claro' || t === 'oscuro') this.tema = t;
-    } catch { /* ignorar */ }
-    this.aplicarTema();
+      if (Array.isArray(s.categorias) && s.categorias.length) {
+        this.categorias = s.categorias;
+      }
+    }
 
-    window.addEventListener('offline', () => { if (this.online) this.setOnline(false); });
-    window.addEventListener('online', () => { if (!this.online) this.setOnline(true); });
+    const em = localStorage.getItem('findit-session');
+
+    if (em) {
+      this.user = this.users.find(u => u.email === em) || null;
+    }
+
+  } catch (error) {
+    console.error('No se pudieron recuperar los datos:', error);
   }
 
-  save(): void {
-    try {
-      localStorage.setItem('findit', JSON.stringify({
-        items: this.items, queue: this.queue, users: this.users, categorias: this.categorias
-      }));
-    } catch { /* ignorar */ }
+  // Conserva aquí el resto de tu constructor:
+  // recuperación del tema, aplicarTema() y eventos online/offline.
+}
+
+  
+save(): void {
+  try {
+    const datos = {
+      items: this.items,
+      queue: this.queue,
+      users: this.users,
+      categorias: this.categorias,
+      version: 1,
+      updatedAt: new Date().toISOString()
+    };
+
+    localStorage.setItem('findit', JSON.stringify(datos));
+
+  } catch (error) {
+    console.error('Error al guardar los datos de FindIt:', error);
+
+    if (error instanceof DOMException &&
+        error.name === 'QuotaExceededError') {
+      this.toast('Almacenamiento lleno. No se pudo guardar el reporte.');
+    } else {
+      this.toast('No se pudieron guardar los datos.');
+    }
   }
+}
 
   toast(m: string): void {
     this.toastMsg = m;
@@ -392,20 +420,40 @@ export class FinditService {
     }
   }
 
-  addReport(it: Item): string {
-    if (this.online) {
-      this.items.unshift(it);
-      this.last = it;
-      this.save();
-      this.toast('Reporte publicado');
-      if (this.matches(it).length) this.notifs.unshift({ t: 'Posible coincidencia: ' + it.titulo, s: 'Ahora', u: 1 });
-      return '/coincidencias';
-    }
-    this.queue.unshift(it);
+  
+addReport(it: Item): string {
+
+  // Evitar duplicados
+  this.items = this.items.filter(x => x.id !== it.id);
+  this.queue = this.queue.filter(x => x.id !== it.id);
+
+  // Guardar el reporte según la conexión
+  if (this.online) {
+    this.items.unshift(it);
+    this.last = it;
+
     this.save();
-    this.toast('Guardado localmente (pendiente)');
-    return '/inicio';
+
+    this.toast('Reporte publicado correctamente');
+
+    if (this.matches(it).length) {
+      this.notifs.unshift({
+        t: 'Posible coincidencia: ' + it.titulo,
+        s: 'Ahora',
+        u: 1
+      });
+    }
+
+    return '/coincidencias';
   }
+
+  this.queue.unshift(it);
+  this.save();
+
+  this.toast('Reporte guardado en el dispositivo');
+
+  return '/inicio';
+}
 
   resetDemo(): void {
     this.items = SEED.slice();
