@@ -37,6 +37,7 @@ export class FinditService {
   tema: 'auto' | 'claro' | 'oscuro' = 'auto';   // apariencia elegida
   campusOk = false;     // verificación del campus con QR (solo en memoria)
   private recovery: { email: string; code: string; exp: number } | null = null;
+  private pending: { email: string; code: string; exp: number } | null = null;   // verificación de cuenta nueva
 
   constructor() {
     try {
@@ -196,28 +197,65 @@ export class FinditService {
     return this.users.find(u => u.email.toLowerCase() === e);
   }
 
-  /** Devuelve null si todo salió bien, o el mensaje de error. */
-  async login(email: string, pass: string, mat = ''): Promise<string | null> {
+  /** Devuelve null si todo salió bien, o el mensaje de error.
+   *  Devuelve 'NO_VERIFICADA' si la contraseña es correcta pero la cuenta aún no confirmó su código. */
+  async login(email: string, pass: string): Promise<string | null> {
     if (!email.trim() || !pass) return 'Completa correo y contraseña';
     const u = this.findUser(email);
     if (!u || u.hash !== (await this.hash(u.email, pass))) return 'Correo o contraseña incorrectos';
-    if (mat.trim() && u.mat && mat.trim() !== u.mat) return 'La matrícula no coincide con la cuenta';
+    if (u.verificado === false) {
+      this.startVerification(u.email);
+      return 'NO_VERIFICADA';
+    }
     this.setSession(u);
     return null;
   }
 
-  async register(nombre: string, email: string, pass: string, pass2: string, mat: string): Promise<string | null> {
+  /** Crea la cuenta (sin iniciar sesión) y genera el código de 6 dígitos. */
+  async register(nombre: string, email: string, pass: string, pass2: string): Promise<string | null> {
     nombre = nombre.trim();
     email = email.trim().toLowerCase();
     if (!nombre) return 'Escribe tu nombre';
     if (!/^\S+@\S+\.\S+$/.test(email)) return 'Escribe un correo válido';
     if (pass.length < 8) return 'La contraseña debe tener al menos 8 caracteres';
     if (pass !== pass2) return 'Las contraseñas no coinciden';
-    if (this.findUser(email)) return 'Ya existe una cuenta con ese correo';
-    const u: User = { nombre, email, mat: mat.trim() || undefined, rol: 'user', hash: await this.hash(email, pass) };
-    this.users.push(u);
+    const previa = this.findUser(email);
+    if (previa && previa.verificado !== false) return 'Ya existe una cuenta con ese correo';
+    // Si quedó una cuenta sin verificar con ese correo, se reemplaza
+    this.users = this.users.filter(u => u.email.toLowerCase() !== email);
+    this.users.push({ nombre, email, rol: 'user', verificado: false, hash: await this.hash(email, pass) });
     this.save();
-    this.setSession(u);
+    this.startVerification(email);
+    return null;
+  }
+
+  // ---------- Verificación de cuenta (código de 6 dígitos) ----------
+
+  /** Correo de la cuenta que está esperando su código (null si no hay). */
+  get pendingEmail(): string | null { return this.pending?.email ?? null; }
+
+  /** Código vigente (modo demostración: no hay servidor de correo, así que se muestra en pantalla). */
+  get pendingCode(): string { return this.pending?.code ?? ''; }
+
+  /** Genera y guarda un código nuevo de 6 dígitos para la cuenta. */
+  startVerification(email: string): string {
+    const code = String(Math.floor(100000 + Math.random() * 900000));
+    this.pending = { email: email.trim().toLowerCase(), code, exp: Date.now() + 10 * 60 * 1000 };
+    return code;
+  }
+
+  /** Confirma el código. Devuelve null si fue correcto, o el mensaje de error. */
+  verifyAccount(code: string): string | null {
+    const p = this.pending;
+    if (!p) return 'Primero crea tu cuenta';
+    if (!/^\d{6}$/.test(code.trim())) return 'Escribe los 6 números del código';
+    if (Date.now() > p.exp) return 'El código venció, solicita uno nuevo';
+    if (code.trim() !== p.code) return 'Código incorrecto';
+    const u = this.findUser(p.email);
+    if (!u) return 'Cuenta no encontrada';
+    u.verificado = true;
+    this.save();
+    this.pending = null;
     return null;
   }
 

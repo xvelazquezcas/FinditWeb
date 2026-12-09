@@ -1451,3 +1451,61 @@ a:hover {
         align-self: center;
     }
 }
+
+/* =========================================
+   19. COMUNIDADES Y CÓDIGO DE VERIFICACIÓN
+========================================= */
+
+.com-titulo {
+    font-size: 15px;
+    margin: 18px 0 8px;
+}
+
+.com-card {
+    padding: 14px;
+}
+
+.com-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+}
+
+.com-ava {
+    flex: none;
+    width: 52px;
+    height: 52px;
+    border-radius: 16px;
+    background: var(--pri);
+    color: var(--on-pri);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--serif);
+    font-weight: 700;
+    font-size: 17px;
+    letter-spacing: .02em;
+}
+
+.com-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    font-size: 13px;
+    margin-bottom: 12px;
+}
+
+.com-meta span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+.code-input {
+    text-align: center;
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: .5em;
+    padding-left: .5em;
+}

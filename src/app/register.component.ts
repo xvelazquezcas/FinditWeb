@@ -16,8 +16,6 @@ import { BrandComponent } from './brand.component';
     <input placeholder="Tu nombre completo" [(ngModel)]="f.nombre">
     <label>Correo electrónico</label>
     <input type="email" placeholder="matricula@universidad.edu.mx" [(ngModel)]="f.email">
-    <label>Matrícula (opcional)</label>
-    <input placeholder="Ej. 2024001234" [(ngModel)]="f.mat">
     <label>Contraseña</label>
     <input type="password" placeholder="Mínimo 8 caracteres" [(ngModel)]="f.pw">
     <label>Confirmar contraseña</label>
@@ -29,12 +27,12 @@ import { BrandComponent } from './brand.component';
 export class RegisterComponent {
   fi = inject(FinditService);
   private router = inject(Router);
-  f = { nombre: '', email: '', mat: '', pw: '', pw2: '' };
+  f = { nombre: '', email: '', pw: '', pw2: '' };
 
   async registrar(): Promise<void> {
-    const err = await this.fi.register(this.f.nombre, this.f.email, this.f.pw, this.f.pw2, this.f.mat);
+    const err = await this.fi.register(this.f.nombre, this.f.email, this.f.pw, this.f.pw2);
     if (err) { this.fi.toast(err); return; }
-    this.fi.toast('Cuenta creada. ¡Bienvenido!');
-    this.router.navigate(['/inicio']);
+    this.fi.toast('Cuenta creada. Ahora verifica tu código');
+    this.router.navigate(['/verificar']);
   }
 }

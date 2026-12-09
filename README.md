@@ -31,3 +31,11 @@ Sube el contenido de `dist/findit/browser` a la rama `gh-pages`. Las rutas usan 
 - `src/app/app.routes.ts` y `auth.guard.ts`: rutas y protección de sesión
 - `ngsw-config.json`: caché del Service Worker
 - `public/`: manifest e iconos
+
+## Flujo de pantallas
+1. `/comunidades` (pantalla principal): comunidad UTS con botón **Entrar** y botón **Iniciar sesión**.
+2. `/login`: correo y contraseña (sin matrícula) → `/inicio` (reportes, menú, etc.).
+3. `/registro` → **Crear cuenta** → `/verificar`: código de 6 números + botón **Entregar** → vuelve a `/comunidades`.
+   (Sin servidor de correo, el código se muestra en pantalla en modo demostración.)
+
+Cuentas de demostración: `alumno@findit.edu.mx` / `Alumno123` · `admin@findit.edu.mx` / `Admin123`

@@ -47,6 +47,6 @@ export class ProfileComponent {
 
   logout(): void {
     this.fi.logout();
-    this.router.navigate(['/login']);
+    this.router.navigate(['/comunidades']);
   }
 }
