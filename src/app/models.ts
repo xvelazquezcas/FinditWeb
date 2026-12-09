@@ -8,7 +8,8 @@ export interface Item {
   cat: string;
   lugar: string;
   fecha: string;
-  foto?: string;
+  foto?: string;                        // URL temporal en memoria (blob: o URL directa) para <img>
+  fotoKey?: string;                     // Llave persistente en Cache Storage (/findit-cache/fotos/item-<id>)
   autor?: string;                       // correo de quien publicó
   estado?: 'activo' | 'recuperado';     // por defecto: activo
   solicitudes?: string[];               // correos que pidieron la recuperación

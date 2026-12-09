@@ -1,5 +1,6 @@
-import { Injectable } from '@angular/core';
+import { Injectable, inject } from '@angular/core';
 import { CAT, Item, Notif, SEED, SEED_USERS, Tipo, User } from './models';
+import { StorageService } from './storage.service';
 
 /** Estado global de la app. */
 @Injectable({ providedIn: 'root' })
@@ -28,23 +29,16 @@ export class FinditService {
   last: Item | null = null;
   toastMsg = '';
   private toastTimer: any;
+  private storage = inject(StorageService);
+  private saveChain: Promise<void> = Promise.resolve();
+  private initialized = false;
+
+  cachedPhotosCount = 0;
   tema: 'auto' | 'claro' | 'oscuro' = 'auto';   // apariencia elegida
   campusOk = false;     // verificación del campus con QR (solo en memoria)
   private recovery: { email: string; code: string; exp: number } | null = null;
 
   constructor() {
-    try {
-      const s = JSON.parse(localStorage.getItem('findit') || 'null');
-      if (s) {
-        this.items = s.items || this.items;
-        this.queue = s.queue || [];
-        if (s.users && s.users.length) this.users = s.users;
-        if (s.categorias && s.categorias.length) this.categorias = s.categorias;
-      }
-      const em = localStorage.getItem('findit-session');
-      if (em) this.user = this.users.find(u => u.email === em) || null;
-    } catch { /* sin datos guardados */ }
-
     try {
       const t = localStorage.getItem('findit-tema');
       if (t === 'claro' || t === 'oscuro') this.tema = t;
@@ -55,12 +49,102 @@ export class FinditService {
     window.addEventListener('online', () => { if (!this.online) this.setOnline(true); });
   }
 
-  save(): void {
+  /**
+   * Inicializa el estado desde IndexedDB y Cache Storage (ejecutado en APP_INITIALIZER).
+   * También migra automáticamente cualquier dato previo guardado en localStorage.
+   */
+  async init(): Promise<void> {
+    if (this.initialized) return;
+    this.initialized = true;
+
     try {
-      localStorage.setItem('findit', JSON.stringify({
-        items: this.items, queue: this.queue, users: this.users, categorias: this.categorias
-      }));
-    } catch { /* ignorar */ }
+      let saved = await this.storage.loadState();
+
+      // Migración única desde localStorage legado (si existía)
+      if (!saved) {
+        const legacyRaw = localStorage.getItem('findit');
+        if (legacyRaw) {
+          try {
+            const legacy = JSON.parse(legacyRaw);
+            if (legacy) {
+              saved = {
+                items: legacy.items || SEED.slice(),
+                queue: legacy.queue || [],
+                users: (legacy.users && legacy.users.length) ? legacy.users : SEED_USERS.map(u => ({ ...u })),
+                categorias: (legacy.categorias && legacy.categorias.length) ? legacy.categorias : Object.keys(CAT)
+              };
+              await this.migrateBase64Photos(saved.items);
+              await this.migrateBase64Photos(saved.queue);
+              await this.storage.saveState({
+                items: saved.items.map(i => this.serializeItem(i)),
+                queue: saved.queue.map(i => this.serializeItem(i)),
+                users: saved.users,
+                categorias: saved.categorias
+              });
+              localStorage.removeItem('findit');
+            }
+          } catch { /* ignorar datos corruptos */ }
+        }
+      }
+
+      if (saved) {
+        this.items = saved.items || this.items;
+        this.queue = saved.queue || [];
+        if (saved.users && saved.users.length) this.users = saved.users;
+        if (saved.categorias && saved.categorias.length) this.categorias = saved.categorias;
+      }
+
+      await this.hydratePhotos(this.items);
+      await this.hydratePhotos(this.queue);
+      this.cachedPhotosCount = await this.storage.countPhotos();
+
+      const em = localStorage.getItem('findit-session');
+      if (em) this.user = this.users.find(u => u.email === em) || null;
+    } catch { /* iniciar con datos semilla si falla el almacenamiento */ }
+  }
+
+  private async migrateBase64Photos(list: Item[]): Promise<void> {
+    for (const it of list) {
+      if (it.foto && it.foto.startsWith('data:image/') && !it.fotoKey) {
+        const blob = this.storage.dataUrlToBlob(it.foto);
+        if (blob) {
+          const { key, url } = await this.storage.savePhoto(it.id, blob);
+          it.fotoKey = key;
+          it.foto = url;
+        }
+      }
+    }
+  }
+
+  private async hydratePhotos(list: Item[]): Promise<void> {
+    await Promise.all(list.map(async it => {
+      if (it.fotoKey) {
+        const url = await this.storage.getPhotoUrl(it.fotoKey);
+        if (url) it.foto = url;
+      }
+    }));
+  }
+
+  /** Prepara un Item para persistir sin guardar URLs temporales blob: ni Base64 pesados. */
+  private serializeItem(it: Item): Item {
+    const copy: Item = { ...it };
+    if (copy.fotoKey || (copy.foto && copy.foto.startsWith('blob:'))) {
+      delete copy.foto;
+    }
+    return copy;
+  }
+
+  save(): Promise<void> {
+    const snapshot = {
+      items: this.items.map(i => this.serializeItem(i)),
+      queue: this.queue.map(i => this.serializeItem(i)),
+      users: this.users.map(u => ({ ...u })),
+      categorias: this.categorias.slice()
+    };
+    this.saveChain = this.saveChain
+      .then(() => this.storage.saveState(snapshot))
+      .catch(() => { /* ignorar error de cuota */ });
+    return this.saveChain;
   }
 
   toast(m: string): void {
@@ -241,10 +325,16 @@ export class FinditService {
   }
 
   eliminarItem(id: number): void {
+    const target = this.allItems().find(i => i.id === id);
     this.items = this.items.filter(i => i.id !== id);
     this.queue = this.queue.filter(i => i.id !== id);
     if (this.last && this.last.id === id) this.last = null;
-    this.save();
+    if (target?.fotoKey) {
+      void this.storage.deletePhoto(target.fotoKey).then(async () => {
+        this.cachedPhotosCount = await this.storage.countPhotos();
+      });
+    }
+    void this.save();
     this.toast('Publicación eliminada');
   }
 
@@ -341,12 +431,7 @@ export class FinditService {
   setOnline(v: boolean): void {
     this.online = v;
     if (v) {
-      const n = this.queue.length;
-      if (n) {
-        this.items = this.queue.concat(this.items);
-        this.queue = [];
-        this.save();
-      }
+      const n = this.sincronizarPendientes();
       this.notify('Conexión restablecida', n ? n + ' reporte(s) enviado(s)' : '');
       this.toast(n ? 'Conexión restablecida · ' + n + ' reporte(s) enviado(s)' : 'Conexión restablecida');
     } else {
@@ -354,27 +439,61 @@ export class FinditService {
     }
   }
 
-  addReport(it: Item): string {
+  sincronizarPendientes(): number {
+    const n = this.queue.length;
+    if (!n) return 0;
+    this.items = this.queue.concat(this.items);
+    this.queue = [];
+    void this.save();
+    return n;
+  }
+
+  async addReport(it: Item, fotoBlob?: Blob | null): Promise<string> {
+    // Asegurar ID único incluso si se crean varios reportes muy rápido
+    const existingIds = new Set(this.allItems().map(i => i.id));
+    while (existingIds.has(it.id)) {
+      it.id += 1;
+    }
+
+    // Guardar imagen en Cache Storage (findit-fotos-v1)
+    if (fotoBlob) {
+      const { key, url } = await this.storage.savePhoto(it.id, fotoBlob);
+      it.fotoKey = key;
+      it.foto = url;
+      this.cachedPhotosCount = await this.storage.countPhotos();
+    } else if (it.foto && it.foto.startsWith('data:image/')) {
+      const blob = this.storage.dataUrlToBlob(it.foto);
+      if (blob) {
+        const { key, url } = await this.storage.savePhoto(it.id, blob);
+        it.fotoKey = key;
+        it.foto = url;
+        this.cachedPhotosCount = await this.storage.countPhotos();
+      }
+    }
+
     if (this.online) {
       this.items.unshift(it);
       this.last = it;
-      this.save();
+      await this.save();
       this.toast('Reporte publicado');
       if (this.matches(it).length) this.notifs.unshift({ t: 'Posible coincidencia: ' + it.titulo, s: 'Ahora', u: 1 });
       return '/coincidencias';
     }
     this.queue.unshift(it);
-    this.save();
-    this.toast('Guardado localmente (pendiente)');
+    await this.save();
+    this.toast(`Guardado sin conexión (${this.queue.length} pendiente${this.queue.length === 1 ? '' : 's'})`);
     return '/inicio';
   }
 
-  resetDemo(): void {
+  async resetDemo(): Promise<void> {
+    await this.storage.clearPhotos();
+    this.cachedPhotosCount = 0;
     this.items = SEED.slice();
     this.queue = [];
     this.last = null;
     this.categorias = Object.keys(CAT);
-    this.save();
+    await this.save();
+    try { localStorage.removeItem('findit'); } catch { /* ignorar */ }
     this.toast('Datos reiniciados');
   }
 }

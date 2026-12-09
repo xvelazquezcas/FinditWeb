@@ -1,7 +1,8 @@
-import { Component, inject } from '@angular/core';
+import { Component, OnDestroy, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { FinditService } from './findit.service';
+import { StorageService } from './storage.service';
 import { CAMERA, Item, Tipo, WIFIOFF } from './models';
 import { SvgComponent } from './svg.component';
 import { ItemCardComponent } from './item-card.component';
@@ -20,13 +21,13 @@ import { ItemCardComponent } from './item-card.component';
         </div>
 
         <div class="photo" (click)="archivo.click()">
-          @if (foto) {
-            <img [src]="foto" alt="">
+          @if (fotoPreview) {
+            <img [src]="fotoPreview" alt="">
           } @else {
             <span class="photo-in"><app-svg [markup]="camara" [size]="22" [sw]="1.8" />Subir o tomar foto</span>
           }
         </div>
-        <input #archivo type="file" accept="image/*" capture="environment" hidden (change)="pick($event)">
+        <input #archivo type="file" accept="image/jpeg,image/png,image/webp" capture="environment" hidden (change)="pick($event)">
 
         <div class="grid2">
           <div>
@@ -52,9 +53,11 @@ import { ItemCardComponent } from './item-card.component';
         <textarea rows="2" placeholder="Color, marca, detalles…" [(ngModel)]="f.d"></textarea>
 
         @if (!fi.online) {
-          <div class="offnote"><app-svg [markup]="wifiOff" [size]="17" [sw]="1.8" /> Sin conexión: se enviará solo</div>
+          <div class="offnote"><app-svg [markup]="wifiOff" [size]="17" [sw]="1.8" /> Sin conexión: se guardará en caché y se enviará al reconectar</div>
         }
-        <button class="btn pub" (click)="submit()">{{ fi.online ? 'Publicar reporte' : 'Guardar sin conexión' }}</button>
+        <button class="btn pub" [disabled]="guardando" (click)="submit()">
+          {{ guardando ? 'Guardando...' : (fi.online ? 'Publicar reporte' : 'Guardar sin conexión') }}
+        </button>
       </div>
 
       <aside class="split-side">
@@ -68,14 +71,23 @@ import { ItemCardComponent } from './item-card.component';
     </div>
   `
 })
-export class NewReportComponent {
+export class NewReportComponent implements OnDestroy {
   fi = inject(FinditService);
+  private storage = inject(StorageService);
   private router = inject(Router);
   camara = CAMERA;
   wifiOff = WIFIOFF;
   tipo: Tipo = 'lost';
-  foto = '';
-  f = { t: '', d: '', c: this.fi.categorias[0], l: '', fe: '2026-11-12' };
+  fotoPreview = '';
+  private fotoBlob: Blob | null = null;
+  guardando = false;
+  f = {
+    t: '',
+    d: '',
+    c: this.fi.categorias[0],
+    l: '',
+    fe: new Date().toISOString().slice(0, 10)
+  };
 
   /** Coincidencias en vivo mientras se llena el formulario */
   get live(): { o: Item; sc: number }[] {
@@ -84,33 +96,64 @@ export class NewReportComponent {
     return this.fi.matches(borrador).slice(0, 5);
   }
 
-  pick(ev: Event): void {
-    const file = (ev.target as HTMLInputElement).files?.[0];
+  async pick(ev: Event): Promise<void> {
+    const input = ev.target as HTMLInputElement;
+    const file = input.files?.[0];
     if (!file) return;
-    // Protección de archivos: solo imágenes JPG, PNG o WEBP de hasta 3 MB
+
+    // PROTECCIÓN DE ARCHIVOS: SOLO JPG, PNG O WEBP DE HASTA 10 MB
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
       this.fi.toast('Formato no permitido. Usa JPG, PNG o WEBP');
+      input.value = '';
       return;
     }
-    if (file.size > 3 * 1024 * 1024) {
-      this.fi.toast('La imagen pesa más de 3 MB');
+    const maxSize = 10 * 1024 * 1024;
+    if (file.size > maxSize) {
+      this.fi.toast('La imagen pesa más de 10 MB. Selecciona una imagen más pequeña.');
+      input.value = '';
       return;
     }
-    const r = new FileReader();
-    r.onload = () => { this.foto = r.result as string; };
-    r.readAsDataURL(file);
+
+    // Optimizar imagen y preparar Blob para Cache Storage (sin Base64 en localStorage)
+    const blob = await this.storage.optimizeImage(file);
+    if (this.fotoPreview) URL.revokeObjectURL(this.fotoPreview);
+    this.fotoBlob = blob;
+    this.fotoPreview = URL.createObjectURL(blob);
+    input.value = '';
   }
 
-  submit(): void {
+  async submit(): Promise<void> {
+    if (this.guardando) return;
     const t = this.f.t.trim();
     const l = this.f.l.trim();
     if (!t || !l) {
       this.fi.toast('Título y lugar son obligatorios');
       return;
     }
-    const it: Item = { id: Date.now(), tipo: this.tipo, titulo: t, desc: this.f.d, cat: this.f.c, lugar: l, fecha: this.f.fe, foto: this.foto,
-      autor: this.fi.user?.email, estado: 'activo' };
-    const destino = this.fi.addReport(it);
-    this.router.navigate([destino]);
+
+    this.guardando = true;
+    try {
+      const it: Item = {
+        id: Date.now(),
+        tipo: this.tipo,
+        titulo: t,
+        desc: this.f.d,
+        cat: this.f.c,
+        lugar: l,
+        fecha: this.f.fe,
+        autor: this.fi.user?.email,
+        estado: 'activo'
+      };
+      const destino = await this.fi.addReport(it, this.fotoBlob);
+      await this.router.navigate([destino]);
+    } catch {
+      this.fi.toast('No se pudo guardar el reporte en el dispositivo');
+    } finally {
+      this.guardando = false;
+    }
+  }
+
+  ngOnDestroy(): void {
+    if (this.fotoPreview) URL.revokeObjectURL(this.fotoPreview);
   }
 }
