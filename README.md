@@ -4,6 +4,7 @@ Aplicación Web Progresiva (**PWA**) orientada a dispositivos móviles para repo
 
 - **Repositorio Frontend (PWA Angular):** https://github.com/xvelazquezcas/FinditWeb
 - **Repositorio Backend (API .NET 8):** https://github.com/AleDulce13/API-FindIt
+- **Paquete de contexto (`docs/`):** [PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) · [CURRENT_TASK.md](docs/CURRENT_TASK.md) · [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)
 
 ---
 
