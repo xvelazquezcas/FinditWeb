@@ -7,28 +7,25 @@ import { AuthService } from '../../core/services/auth.service';
 import { NotificationService } from '../../core/services/notification.service';
 import { StorageService } from '../../core/services/storage.service';
 
-interface ObjetoApiDto {
+/** DTO exacto devuelto por GET/POST https://api-findit.onrender.com/api/Reportes */
+interface ReporteApiDto {
   id: number;
-  tipo: string;
   titulo: string;
-  desc: string;
-  cat: string;
+  descripcion: string;
+  tipo: number | string;            // 1 = Perdido | 2 = Encontrado
+  imagenUrl?: string | null;
   lugar: string;
-  fecha: string;
-  latitud?: number | null;
-  longitud?: number | null;
-  foto?: string | null;
-  autor?: string;
-  autorId?: string;
+  fechaObjeto: string;
+  fechaPublicacion?: string;
+  estado: number | string;          // 1 = Activo | 2 = Recuperado | 3 = Entregado | 4 = Cerrado
+  usuarioId?: string;
+  nombreUsuario?: string;
   comunidadId?: number;
-  estado?: string;
-  moderacion?: string | null;
-  solicitudes?: string[];
 }
 
 /**
  * Servicio de dominio de reportes de objetos perdidos y encontrados:
- * - Sincronizado con API-FindIt (`/api/Objetos` con multipart/form-data y JWT Bearer).
+ * - Conectado a API-FindIt hosteada en Render (`/api/Reportes` con `multipart/form-data` y JWT Bearer).
  * - Respaldo 100% offline-first: guarda reportes en IndexedDB (`findit-db`) y fotos en Cache Storage (`findit-fotos-v1`).
  * - Al recuperar conexión, envía automáticamente los reportes y fotos pendientes desde `queue` hacia la API.
  */
@@ -73,7 +70,7 @@ export class FinditService {
 
   /**
    * Inicializa datos offline desde IndexedDB/Cache Storage, hidrata AuthService,
-   * descarga objetos reales desde API-FindIt (si hay conexión) y reconstruye fotos cacheadas.
+   * descarga reportes reales desde Render (`/api/Reportes`) y reconstruye fotos cacheadas.
    */
   async init(): Promise<void> {
     if (this.initialized) return;
@@ -122,65 +119,79 @@ export class FinditService {
       await this.hydratePhotos(this.items);
       await this.hydratePhotos(this.queue);
 
-      // Si hay conexión, refrescar lista real desde API-FindIt y sincronizar pendientes
-      if (this.online) {
+      // Si hay conexión y token JWT, sincronizar con Render
+      if (this.online && this.storage.getToken()) {
         await this.loadObjetosFromApi();
-        if (this.queue.length && this.storage.getToken()) {
+        if (this.queue.length) {
           await this.sincronizarPendientes();
         }
-        if (this.storage.getToken()) {
-          await this.notif.loadFromApi();
-          this.notif.startPolling();
-        }
+        await this.notif.loadFromApi();
+        this.notif.startPolling();
       }
 
       this.cachedPhotosCount = await this.storage.countPhotos();
     } catch { /* arrancar con datos locales si falla el almacenamiento */ }
   }
 
-  private mapApiToItem(d: ObjetoApiDto): Item {
-    const tipo: Tipo = d.tipo === 'found' ? 'found' : 'lost';
+  private inferCategory(titulo: string, desc: string): string {
+    const txt = `${titulo} ${desc}`.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    if (/audifon|airpod|auricular|diadema|earbud/.test(txt)) return 'Audífonos';
+    if (/termo|botella|cilindro|vaso|cantimplora/.test(txt)) return 'Termos';
+    if (/llave|llavero/.test(txt)) return 'Llaves';
+    if (/credencial|ine|identificacion|licencia|tarjeta/.test(txt)) return 'Identificaciones';
+    if (/cartera|billetera|monedero/.test(txt)) return 'Cartera';
+    if (/laptop|celular|telefono|iphone|samsung|cargador|tablet|ipad|usb|computadora|mouse|reloj/.test(txt)) return 'Electrónicos';
+    return 'Otros';
+  }
+
+  private mapApiToItem(d: ReporteApiDto, existing?: Item): Item {
+    const tipoStr = String(d.tipo ?? '').toLowerCase();
+    const tipo: Tipo = d.tipo === 2 || tipoStr === 'encontrado' || tipoStr === 'found' ? 'found' : 'lost';
+
+    const estStr = String(d.estado ?? '').toLowerCase();
+    const esRecuperado =
+      d.estado === 2 ||
+      d.estado === 3 ||
+      d.estado === 4 ||
+      ['recuperado', 'entregado', 'cerrado'].includes(estStr);
+
+    const esMio = !!this.auth.user?.id && !!d.usuarioId && d.usuarioId === this.auth.user.id;
+    const autor = esMio ? this.auth.user!.email : (d.nombreUsuario || existing?.autor || d.usuarioId || undefined);
+
     return {
       id: d.id,
       tipo,
       titulo: d.titulo,
-      desc: d.desc || '',
-      cat: d.cat || 'Otros',
+      desc: d.descripcion || '',
+      cat: existing?.cat || this.inferCategory(d.titulo, d.descripcion || ''),
       lugar: d.lugar || '',
-      fecha: d.fecha || '',
-      coords: d.latitud != null && d.longitud != null
-        ? { lat: d.latitud, lng: d.longitud }
-        : undefined,
-      foto: d.foto || undefined,
-      autor: d.autor || undefined,
-      autorId: d.autorId || undefined,
-      comunidadId: d.comunidadId,
-      estado: d.estado === 'recuperado' ? 'recuperado' : 'activo',
-      moderacion: d.moderacion === 'revision' ? 'revision' : undefined,
-      solicitudes: Array.isArray(d.solicitudes) ? d.solicitudes : [],
+      fecha: d.fechaObjeto ? String(d.fechaObjeto).slice(0, 10) : (existing?.fecha || ''),
+      coords: existing?.coords,
+      foto: d.imagenUrl || existing?.foto || undefined,
+      fotoKey: existing?.fotoKey,
+      autor,
+      autorId: d.usuarioId || existing?.autorId,
+      comunidadId: d.comunidadId ?? existing?.comunidadId,
+      estado: esRecuperado ? 'recuperado' : 'activo',
+      moderacion: existing?.moderacion,
+      solicitudes: existing?.solicitudes || [],
       sincronizado: true
     };
   }
 
-  /** Obtiene la versión más reciente de un reporte desde GET /api/Objetos/{id} (solicitudes y estado actualizados). */
+  /** Obtiene la versión más reciente de un reporte desde GET /api/Reportes/{id}. */
   async refreshItem(id: number): Promise<Item | undefined> {
-    if (this.online) {
+    if (this.online && this.storage.getToken()) {
       try {
         const dto = await firstValueFrom(
-          this.http.get<ObjetoApiDto>(`${environment.apiUrl}/Objetos/${id}`)
+          this.http.get<ReporteApiDto>(`${environment.apiUrl}/Reportes/${id}`)
         );
         if (dto) {
-          const updated = this.mapApiToItem(dto);
           const idx = this.items.findIndex(i => i.id === id);
-          if (idx >= 0) {
-            if (this.items[idx].fotoKey) {
-              updated.fotoKey = this.items[idx].fotoKey;
-              if (!updated.foto) updated.foto = this.items[idx].foto;
-            }
-            this.items[idx] = updated;
-          } else {
-            this.items.unshift(updated);
-          }
+          const existing = idx >= 0 ? this.items[idx] : undefined;
+          const updated = this.mapApiToItem(dto, existing);
+          if (idx >= 0) this.items[idx] = updated;
+          else this.items.unshift(updated);
           await this.save();
           return updated;
         }
@@ -189,31 +200,20 @@ export class FinditService {
     return this.allItems().find(i => i.id === id);
   }
 
-  /** Descarga reportes reales desde GET /api/Objetos y los guarda en caché offline. */
+  /** Descarga reportes reales de la comunidad desde GET /api/Reportes y los guarda en caché offline. */
   async loadObjetosFromApi(): Promise<void> {
-    if (!this.online) {
+    if (!this.online || !this.storage.getToken()) {
       this.objetosApiConnected = false;
       return;
     }
 
     try {
-      const comId = this.auth.selectedComunidadId;
-      const url = comId && !this.auth.isAdmin
-        ? `${environment.apiUrl}/Objetos?comunidadId=${comId}`
-        : `${environment.apiUrl}/Objetos`;
-
-      const list = await firstValueFrom(this.http.get<ObjetoApiDto[]>(url));
+      const list = await firstValueFrom(
+        this.http.get<ReporteApiDto[]>(`${environment.apiUrl}/Reportes`)
+      );
       if (Array.isArray(list)) {
         const localById = new Map(this.items.map(i => [i.id, i]));
-        this.items = list.map(dto => {
-          const mapped = this.mapApiToItem(dto);
-          const existing = localById.get(mapped.id);
-          if (existing?.fotoKey) {
-            mapped.fotoKey = existing.fotoKey;
-            if (!mapped.foto && existing.foto) mapped.foto = existing.foto;
-          }
-          return mapped;
-        });
+        this.items = list.map(dto => this.mapApiToItem(dto, localById.get(dto.id)));
         this.objetosApiConnected = true;
         this.auth.apiConnected = true;
         await this.save();
@@ -223,35 +223,38 @@ export class FinditService {
     }
   }
 
-  private buildObjetoFormData(it: Item, fotoBlob?: Blob | null): FormData {
+  private buildReporteFormData(it: Item, fotoBlob?: Blob | null): FormData {
     const fd = new FormData();
-    fd.append('Tipo', it.tipo);
-    fd.append('Titulo', it.titulo);
-    fd.append('Desc', it.desc || '');
-    fd.append('Cat', it.cat || 'Otros');
-    fd.append('Lugar', it.lugar);
-    fd.append('Fecha', it.fecha || new Date().toISOString().slice(0, 10));
-    if (it.coords) {
-      fd.append('Latitud', String(it.coords.lat));
-      fd.append('Longitud', String(it.coords.lng));
-    }
-    if (it.comunidadId) {
-      fd.append('ComunidadId', String(it.comunidadId));
-    }
+    const fechaBase = it.fecha && /^\d{4}-\d{2}-\d{2}$/.test(it.fecha)
+      ? it.fecha
+      : new Date().toISOString().slice(0, 10);
+
+    fd.append('Titulo', it.titulo.slice(0, 100));
+    fd.append('Descripcion', (it.desc.trim() || `${it.cat} — ${it.titulo}`).slice(0, 1000));
+    // TipoReporte enum en API-FindIt: 1 = Perdido, 2 = Encontrado
+    fd.append('Tipo', it.tipo === 'found' ? '2' : '1');
+    fd.append('Lugar', it.lugar.slice(0, 200));
+    // ISO UTC para compatibilidad directa con PostgreSQL (timestamp with time zone)
+    fd.append('FechaObjeto', `${fechaBase}T12:00:00Z`);
+
     if (fotoBlob) {
       const ext = fotoBlob.type === 'image/png' ? 'png' : fotoBlob.type === 'image/webp' ? 'webp' : 'jpg';
-      fd.append('Foto', fotoBlob, `objeto-${it.id}.${ext}`);
+      const mime = ['image/jpeg', 'image/png', 'image/webp'].includes(fotoBlob.type)
+        ? fotoBlob.type
+        : 'image/jpeg';
+      const file = new File([fotoBlob], `reporte-${it.id}.${ext}`, { type: mime });
+      fd.append('Imagen', file, file.name);
     }
     return fd;
   }
 
   private async postItemToApi(it: Item, fotoBlob?: Blob | null): Promise<Item | null> {
     if (!this.online || !this.storage.getToken()) return null;
-    const fd = this.buildObjetoFormData(it, fotoBlob);
+    const fd = this.buildReporteFormData(it, fotoBlob);
     const res = await firstValueFrom(
-      this.http.post<ObjetoApiDto>(`${environment.apiUrl}/Objetos`, fd)
+      this.http.post<ReporteApiDto>(`${environment.apiUrl}/Reportes`, fd)
     );
-    const created = this.mapApiToItem(res);
+    const created = this.mapApiToItem(res, it);
     // Conservar copia en Cache Storage para que la foto siga visible sin conexión
     if (fotoBlob) {
       const { key, url } = await this.storage.savePhoto(created.id, fotoBlob);
@@ -283,7 +286,6 @@ export class FinditService {
     await Promise.all(list.map(async it => {
       if (it.fotoKey) {
         const url = await this.storage.getPhotoUrl(it.fotoKey);
-        // Si estamos offline o no tiene URL remota, usar el Blob de Cache Storage
         if (url && (!it.foto || !this.online || it.foto.startsWith('blob:'))) {
           it.foto = url;
         }
@@ -321,7 +323,9 @@ export class FinditService {
   }
 
   esAutor(it: Item): boolean {
-    return !!this.auth.user && it.autor?.toLowerCase() === this.auth.user.email.toLowerCase();
+    if (!this.auth.user) return false;
+    if (it.autorId && this.auth.user.id && it.autorId === this.auth.user.id) return true;
+    return !!it.autor && it.autor.toLowerCase() === this.auth.user.email.toLowerCase();
   }
 
   visibles(): Item[] {
@@ -340,27 +344,21 @@ export class FinditService {
     };
   }
 
-  /** Marca publicación para revisión en API-FindIt (`/api/Objetos/{id}/revision`) y reporta al usuario si aplica. */
+  /** Marca publicación para revisión y reporta al usuario mediante POST /api/ReportesUsuarios en Render. */
   async marcarRevision(it: Item, motivo = 'Publicación inapropiada o falsa'): Promise<void> {
     it.moderacion = 'revision';
     await this.save();
 
-    if (this.online && this.storage.getToken() && it.sincronizado) {
+    if (this.online && this.storage.getToken() && it.autorId && it.autorId !== this.auth.user?.id) {
       try {
-        await firstValueFrom(this.http.patch(`${environment.apiUrl}/Objetos/${it.id}/revision`, {}));
+        await firstValueFrom(
+          this.http.post(`${environment.apiUrl}/ReportesUsuarios`, {
+            usuarioReportadoId: it.autorId,
+            motivo,
+            descripcion: `Reporte sobre publicación "${it.titulo}" en ${it.lugar}.`
+          })
+        );
       } catch { /* mantener registro local */ }
-
-      if (it.autorId && it.autorId !== this.auth.user?.id) {
-        try {
-          await firstValueFrom(
-            this.http.post(`${environment.apiUrl}/ReportesUsuarios`, {
-              usuarioReportadoId: it.autorId,
-              motivo,
-              descripcion: `Reporte sobre publicación "${it.titulo}" en ${it.lugar}.`
-            })
-          );
-        } catch { /* ignorar */ }
-      }
     }
 
     this.notif.toast('Gracias. Un administrador revisará la publicación');
@@ -369,9 +367,6 @@ export class FinditService {
   aprobar(it: Item): void {
     delete it.moderacion;
     void this.save();
-    if (this.online && this.storage.getToken() && it.sincronizado) {
-      void firstValueFrom(this.http.patch(`${environment.apiUrl}/Objetos/${it.id}/aprobar`, {})).catch(() => {});
-    }
     this.notif.toast('Publicación aprobada');
   }
 
@@ -381,9 +376,6 @@ export class FinditService {
     it.solicitudes = it.solicitudes || [];
     if (!it.solicitudes.some(s => s.toLowerCase() === em)) it.solicitudes.push(em);
     void this.save();
-    if (this.online && this.storage.getToken() && it.sincronizado) {
-      void firstValueFrom(this.http.post(`${environment.apiUrl}/Objetos/${it.id}/solicitar`, {})).catch(() => {});
-    }
     this.notif.toast(
       it.tipo === 'found'
         ? 'Solicitud de recuperación enviada al autor'
@@ -391,19 +383,20 @@ export class FinditService {
     );
   }
 
-  contactar(it: Item): void {
-    if (this.online && this.storage.getToken() && it.sincronizado) {
-      void firstValueFrom(this.http.post(`${environment.apiUrl}/Objetos/${it.id}/contactar`, {})).catch(() => {});
-    }
+  contactar(_it: Item): void {
     this.notif.toast('Mensaje enviado de forma segura. Tus datos no se comparten');
   }
 
+  /** Cambia estado del reporte a Recuperado (EstadoReporte = 2) vía PATCH /api/Reportes/{id}/estado. */
   confirmarRecuperacion(it: Item): void {
     it.estado = 'recuperado';
     void this.save();
     if (this.online && this.storage.getToken() && it.sincronizado) {
-      void firstValueFrom(this.http.patch(`${environment.apiUrl}/Objetos/${it.id}/recuperar`, {})).catch(() => {});
+      void firstValueFrom(
+        this.http.patch(`${environment.apiUrl}/Reportes/${it.id}/estado`, { estado: 2 })
+      ).catch(() => {});
     }
+    this.notif.notify(`Objeto recuperado: ${it.titulo}`, 'El reporte se cerró correctamente.', it.id);
     this.notif.toast('Objeto marcado como recuperado');
   }
 
@@ -419,7 +412,7 @@ export class FinditService {
       });
     }
     if (this.online && this.storage.getToken() && target?.sincronizado) {
-      void firstValueFrom(this.http.delete(`${environment.apiUrl}/Objetos/${id}`)).catch(() => {});
+      void firstValueFrom(this.http.delete(`${environment.apiUrl}/Reportes/${id}`)).catch(() => {});
     }
     void this.save();
     this.notif.toast('Publicación eliminada');
@@ -486,15 +479,18 @@ export class FinditService {
   }
 
   matches(it: Item): { o: Item; sc: number }[] {
+    const a = this.words(it.titulo + ' ' + it.desc);
     return this.items
-      .filter(o => o.tipo !== it.tipo && o.cat === it.cat && o.estado !== 'recuperado' && o.moderacion !== 'revision')
+      .filter(o => o.id !== it.id && o.tipo !== it.tipo && o.estado !== 'recuperado' && o.moderacion !== 'revision')
       .map(o => {
-        const a = this.words(it.titulo + ' ' + it.desc);
         const b = this.words(o.titulo + ' ' + o.desc);
         const sh = a.filter(w => b.includes(w)).length;
-        const sc = 55 + sh * 12 + (o.lugar.toLowerCase() === it.lugar.toLowerCase() ? 15 : 0);
+        const sameCat = o.cat === it.cat;
+        if (!sameCat && sh === 0) return null;
+        const sc = (sameCat ? 55 : 45) + sh * 12 + (o.lugar.toLowerCase() === it.lugar.toLowerCase() ? 15 : 0);
         return { o, sc: Math.min(sc, 98) };
       })
+      .filter((x): x is { o: Item; sc: number } => x !== null)
       .sort((x, y) => y.sc - x.sc);
   }
 
@@ -519,7 +515,7 @@ export class FinditService {
 
   /**
    * Envía todos los reportes acumulados en `queue` (con sus fotos desde Cache Storage)
-   * hacia `POST /api/Objetos` cuando hay conexión + JWT, o los consolida localmente en modo demo.
+   * hacia `POST https://api-findit.onrender.com/api/Reportes` cuando hay conexión + JWT.
    */
   async sincronizarPendientes(): Promise<number> {
     if (this.syncing || !this.queue.length) return 0;
@@ -527,7 +523,6 @@ export class FinditService {
     try {
       const hasToken = !!this.storage.getToken();
       if (!this.online || !hasToken) {
-        // Modo demo/sin JWT: consolidar localmente si estamos online
         if (!this.online) return 0;
         const n = this.queue.length;
         const synced: Item[] = this.queue.map(i => ({ ...i, sincronizado: true }));
@@ -538,7 +533,7 @@ export class FinditService {
       }
 
       let enviados = 0;
-      const pendientes = this.queue.slice().reverse(); // enviar en orden cronológico
+      const pendientes = this.queue.slice().reverse();
       const restantes: Item[] = [];
 
       for (const it of pendientes) {
@@ -581,7 +576,7 @@ export class FinditService {
       this.cachedPhotosCount = await this.storage.countPhotos();
     }
 
-    // 2. Si hay conexión y JWT, enviar a API-FindIt (POST /api/Objetos)
+    // 2. Si hay conexión y JWT, enviar a API-FindIt en Render (POST /api/Reportes)
     if (this.online && this.storage.getToken()) {
       try {
         const creado = await this.postItemToApi(it, fotoBlob);
@@ -590,14 +585,20 @@ export class FinditService {
           this.last = creado;
           this.cachedPhotosCount = await this.storage.countPhotos();
           await this.save();
-          await this.notif.loadFromApi();
+          const m = this.matches(creado);
+          if (m.length) {
+            this.notif.notify(
+              `Posible coincidencia: ${creado.titulo}`,
+              `Encontramos ${m.length} reporte(s) similar(es) en tu comunidad.`,
+              m[0].o.id
+            );
+          }
           this.notif.toast('Reporte publicado en el servidor');
           return '/coincidencias';
         }
       } catch (err) {
-        // Si el error es de red (API caída o sin señal), guardar en cola offline sin perder nada
-        if (err instanceof HttpErrorResponse && err.status !== 0 && err.status < 500) {
-          const msg = err.error?.mensaje || 'No se pudo publicar el reporte';
+        if (err instanceof HttpErrorResponse && err.status >= 400 && err.status < 500 && err.status !== 401) {
+          const msg = err.error?.mensaje || 'Revisa los datos del reporte (imagen máx. 5 MB)';
           this.notif.toast(msg);
           throw err;
         }
@@ -624,10 +625,11 @@ export class FinditService {
     this.items.unshift(it);
     this.last = it;
     await this.save();
-    this.notif.toast('Reporte publicado (modo local)');
-    if (this.matches(it).length) {
-      this.notif.addInApp('Posible coincidencia: ' + it.titulo);
+    const m = this.matches(it);
+    if (m.length) {
+      this.notif.notify(`Posible coincidencia: ${it.titulo}`, 'Revisa la pestaña de coincidencias.', m[0].o.id);
     }
+    this.notif.toast('Reporte publicado (modo local)');
     return '/coincidencias';
   }
 

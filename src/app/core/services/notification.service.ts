@@ -1,4 +1,4 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
@@ -35,6 +35,7 @@ export class NotificationService {
   private pollTimer: ReturnType<typeof setInterval> | undefined;
   private seenIds = new Set<number>();
   private hasLoadedOnce = false;
+  private apiInboxAvailable = true;
   private onPersistCallback: (() => Promise<void>) | null = null;
 
   registerPersistHook(fn: () => Promise<void>): void {
@@ -100,9 +101,9 @@ export class NotificationService {
     };
   }
 
-  /** Descarga las notificaciones del usuario desde GET /api/Notificaciones y dispara alertas nativas para las nuevas. */
+  /** Descarga las notificaciones del usuario si la API soporta GET /api/Notificaciones. */
   async loadFromApi(): Promise<void> {
-    if (!navigator.onLine || !this.storage.getToken()) return;
+    if (!this.apiInboxAvailable || !navigator.onLine || !this.storage.getToken()) return;
     try {
       const list = await firstValueFrom(
         this.http.get<NotificacionApiDto[]>(`${environment.apiUrl}/Notificaciones`)
@@ -127,7 +128,13 @@ export class NotificationService {
       this.hasLoadedOnce = true;
       this.notifs = mapped;
       this.persist();
-    } catch { /* mantener copia offline en IndexedDB */ }
+    } catch (err) {
+      // Si la API desplegada usa Notificaciones solo para tokens de dispositivos (404/405), operar en modo local sin spam
+      if (err instanceof HttpErrorResponse && (err.status === 404 || err.status === 405)) {
+        this.apiInboxAvailable = false;
+        this.stopPolling();
+      }
+    }
   }
 
   /** Inicia sondeo automático cada 15s para recibir alertas de otros usuarios sin recargar. */
@@ -231,9 +238,9 @@ export class NotificationService {
     }
   }
 
-  /** Envía una notificación de prueba real (a PostgreSQL + notificación nativa del navegador). */
+  /** Envía una notificación de prueba (a API si existe /prueba o directamente como notificación PWA local). */
   async sendTestNotification(): Promise<void> {
-    if (navigator.onLine && this.storage.getToken()) {
+    if (this.apiInboxAvailable && navigator.onLine && this.storage.getToken()) {
       try {
         const dto = await firstValueFrom(
           this.http.post<NotificacionApiDto>(`${environment.apiUrl}/Notificaciones/prueba`, {})
@@ -245,7 +252,11 @@ export class NotificationService {
         this.showNativeNotification(n.t, n.body);
         this.toast('Notificación de prueba guardada y enviada');
         return;
-      } catch { /* caer en prueba local */ }
+      } catch (err) {
+        if (err instanceof HttpErrorResponse && (err.status === 404 || err.status === 405)) {
+          this.apiInboxAvailable = false;
+        }
+      }
     }
 
     this.notify('Notificación de prueba', 'Las alertas de Findit funcionan correctamente.');

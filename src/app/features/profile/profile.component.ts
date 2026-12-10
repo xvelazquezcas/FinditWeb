@@ -47,7 +47,7 @@ export class ProfileComponent {
   private router = inject(Router);
 
   get u(): User { return this.auth.user as User; }
-  get mine(): Item[] { return this.fi.allItems().filter(i => i.autor === this.auth.user?.email); }
+  get mine(): Item[] { return this.fi.allItems().filter(i => this.fi.esAutor(i)); }
 
   abrir(it: Item): void {
     void this.router.navigate(['/objeto', it.id]);

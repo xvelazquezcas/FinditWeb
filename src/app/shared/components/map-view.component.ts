@@ -13,7 +13,7 @@ import {
 import * as L from 'leaflet';
 import { GeoCoords } from '../../core/models/models';
 
-const DEFAULT_CENTER: GeoCoords = { lat: 20.5739, lng: -101.2016 }; // Campus UTS por defecto
+const DEFAULT_CENTER: GeoCoords = { lat: 27.3674, lng: -109.9322 }; // Campus UTS (Ciudad Obregón) por defecto
 
 /**
  * Componente visual reutilizable de mapa interactivo (Leaflet + OpenStreetMap).

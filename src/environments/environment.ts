@@ -1,7 +1,7 @@
 export const environment = {
-  production: false,
-  /** URL base de API-FindIt (ASP.NET Core). Ajustar al desplegar en producción. */
-  apiUrl: 'http://localhost:5033/api',
-  /** Si la API no responde (sin conexión o servidor apagado), permite operar en modo offline/demo. */
+  production: true,
+  /** URL base de API-FindIt hosteada en Render. */
+  apiUrl: 'https://api-findit.onrender.com/api',
+  /** Si no hay conexión a internet o el servidor no responde, opera con respaldo offline (IndexedDB + Cache Storage). */
   allowOfflineFallback: true
 };

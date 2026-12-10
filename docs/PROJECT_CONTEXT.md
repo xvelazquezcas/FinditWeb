@@ -3,6 +3,8 @@
 ## 1. Visión y propósito del proyecto
 **Findit** es una Aplicación Web Progresiva (**PWA**) orientada a dispositivos móviles que centraliza el reporte, búsqueda, geolocalización y recuperación de objetos perdidos y encontrados dentro de comunidades universitarias (iniciando con la **Comunidad UTS** — Universidad Tecnológica de Salamanca).
 
+- **PWA desplegada (HTTPS):** https://finditweb.onrender.com
+- **API desplegada (Swagger):** https://api-findit.onrender.com/swagger/index.html
 - **Repositorio Frontend (PWA Angular):** https://github.com/xvelazquezcas/FinditWeb
 - **Repositorio Backend (API .NET 8):** https://github.com/AleDulce13/API-FindIt (ramas `main` y `feat/objetos-notificaciones`)
 

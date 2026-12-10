@@ -99,13 +99,15 @@ export const CAMERA = '<path d="M4 8h3l1.5-2h7L17 8h3v11H4z"/><circle cx="12" cy
 
 export const SEED_COMUNIDADES: Comunidad[] = [
   {
-    id: 1,
+    id: 3,
     nombre: 'Comunidad UTS',
-    institucion: 'Universidad Tecnológica de Salamanca',
+    institucion: 'Universidad Tecnológica del Sur de Sonora',
     dominioCorreo: 'correcaminos.uts.edu.mx',
-    ubicacion: 'Campus UTS',
-    descripcion: 'Objetos perdidos y encontrados del campus',
-    miembros: 2
+    ubicacion: 'Ciudad Obregón, Sonora',
+    latitud: 27.3674,
+    longitud: -109.9322,
+    descripcion: 'Comunidad estudiantil dedicada a facilitar la búsqueda y recuperación de objetos perdidos dentro de la institución.',
+    miembros: 1
   }
 ];
 

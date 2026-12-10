@@ -2,6 +2,8 @@
 
 Aplicación Web Progresiva (**PWA**) orientada a dispositivos móviles para reportar, buscar y recuperar objetos perdidos y encontrados dentro de comunidades universitarias (como **Comunidad UTS**).
 
+- **PWA desplegada (Render HTTPS):** https://finditweb.onrender.com
+- **API desplegada (Render Swagger):** https://api-findit.onrender.com/swagger/index.html
 - **Repositorio Frontend (PWA Angular):** https://github.com/xvelazquezcas/FinditWeb
 - **Repositorio Backend (API .NET 8):** https://github.com/AleDulce13/API-FindIt
 - **Paquete de contexto (`docs/`):** [PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) · [CURRENT_TASK.md](docs/CURRENT_TASK.md) · [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md)
@@ -112,11 +114,11 @@ cd FinditWeb
 npm install
 ```
 
-Verifica la URL de la API en `src/environments/environment.ts` (por defecto apunta a la API local):
+Verifica la URL de la API en `src/environments/environment.ts` (apunta a la API hosteada en Render):
 ```ts
 export const environment = {
-  production: false,
-  apiUrl: 'http://localhost:5033/api',
+  production: true,
+  apiUrl: 'https://api-findit.onrender.com/api',
   allowOfflineFallback: true
 };
 ```

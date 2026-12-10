@@ -16,7 +16,7 @@ import { FinditService } from '../reports/findit.service';
         <tr><td>Service Worker</td><td>Caché del app shell: abre sin internet.</td></tr>
         <tr><td>Cache Storage</td><td>Imágenes en <code>findit-fotos-v1</code> y respaldo de estado en <code>findit-datos-v1</code>.</td></tr>
         <tr><td>Cola offline</td><td>Múltiples reportes en IndexedDB (<code>findit-db</code>). <span class="ok">✔ Probar: desconecta el internet y reporta varios objetos.</span></td></tr>
-        <tr><td>API-FindIt (HTTP)</td><td>{{ (auth.apiConnected || fi.objetosApiConnected) ? 'Conectada (Auth + Comunidades + Objetos + JWT)' : 'Modo respaldo offline/demo (API no detectada)' }}</td></tr>
+        <tr><td>API-FindIt (Render)</td><td>{{ (auth.apiConnected || fi.objetosApiConnected) ? 'Conectada a api-findit.onrender.com (Auth + Comunidades + Reportes + JWT)' : 'Modo respaldo offline/demo (API en Render no detectada)' }}</td></tr>
         <tr><td>Cámara y QR</td><td>Adaptador <code>CameraService</code> activo ({{ camera.supportsQrDetector ? 'QR nativo disponible' : 'QR en modo compatible' }}).</td></tr>
         <tr><td>Ubicación GPS</td><td>Mapa interactivo <code>Leaflet + OpenStreetMap + Nominatim</code> ({{ location.isSupported ? 'GPS soportado' : 'solo selección manual en mapa' }}).</td></tr>
         <tr><td>Push</td><td>Aviso de coincidencias y sincronización ({{ notif.push ? 'Activadas' : 'Inactivas' }}).</td></tr>

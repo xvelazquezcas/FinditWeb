@@ -20,10 +20,13 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(authReq).pipe(
     catchError((err: unknown) => {
+      const msg = String(err instanceof HttpErrorResponse ? (err.error?.mensaje || '') : '').toLowerCase();
+      const esFaltaComunidad = msg.includes('comunidad');
       if (
         err instanceof HttpErrorResponse &&
         err.status === 401 &&
-        !req.url.includes('/Auth/login')
+        !req.url.includes('/Auth/login') &&
+        !esFaltaComunidad
       ) {
         storage.clearAuthToken();
         if (router.url !== '/login' && router.url !== '/comunidades') {
