@@ -1,14 +1,17 @@
-import { Component, inject } from '@angular/core';
 import { Location } from '@angular/common';
+import { Component, OnInit, inject } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
+import { CAL, CHAT, Item, PIN, USERCHECK, catSvg } from '../../core/models/models';
+import { AuthService } from '../../core/services/auth.service';
+import { LocationService } from '../../core/services/location.service';
+import { MapViewComponent } from '../../shared/components/map-view.component';
+import { SvgComponent } from '../../shared/components/svg.component';
 import { FinditService } from './findit.service';
-import { CAL, CHAT, Item, PIN, USERCHECK, catSvg } from './models';
-import { SvgComponent } from './svg.component';
 
 @Component({
   selector: 'app-detail',
   standalone: true,
-  imports: [SvgComponent],
+  imports: [SvgComponent, MapViewComponent],
   template: `
     @if (it) {
       <button class="chip" (click)="volver()">← Volver</button>
@@ -32,27 +35,60 @@ import { SvgComponent } from './svg.component';
       <h2 class="dt">{{ it.titulo }}</h2>
       <p class="desc">{{ it.desc || 'Sin descripción' }}</p>
 
-      <div class="meta"><app-svg [markup]="iPin" [size]="19" [sw]="1.8" /> {{ it.lugar }}</div>
+      <div class="meta">
+        <app-svg [markup]="iPin" [size]="19" [sw]="1.8" /> {{ it.lugar }}
+      </div>
+      @if (direccionMapa && direccionMapa !== it.lugar) {
+        <div class="mut" style="margin:-4px 0 8px 29px">{{ direccionMapa }}</div>
+      }
       <div class="meta"><app-svg [markup]="iCal" [size]="19" [sw]="1.8" /> {{ fechaCorta }}</div>
       @if (it.autor) {
         <div class="meta"><app-svg [markup]="iUser" [size]="19" [sw]="1.8" /> {{ mine ? 'Publicado por ti' : 'Publicado por usuario verificado' }}</div>
       }
+
+      @if (it.coords) {
+        <div style="margin-top:12px">
+          <app-map-view [coords]="it.coords" [interactive]="false" height="200px" />
+          <a class="chip" [href]="mapsUrl" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;gap:6px;text-decoration:none">
+            <app-svg [markup]="iPin" [size]="14" [sw]="1.8" /> Abrir en Google Maps ↗
+          </a>
+        </div>
+      }
+
       <div style="height:16px"></div>
 
       @if (recuperado) {
-        <div class="card"><b>✔ Este objeto ya fue recuperado.</b></div>
+        <div class="card"><b>✔ Este objeto ya fue recuperado y entregado.</b></div>
       } @else {
         @if (!mine) {
-          <button class="btn" (click)="solicitar()">{{ it.tipo === 'found' ? 'Solicitar recuperación' : 'Yo lo encontré' }}</button>
+          @if (yaSolicite) {
+            <div class="card">
+              <b>✔ Solicitud enviada</b>
+              <div class="mut">El autor ya fue notificado y podrá confirmar la recuperación cuando coordinen la entrega.</div>
+            </div>
+          } @else {
+            <button class="btn" (click)="solicitar()">{{ it.tipo === 'found' ? 'Solicitar recuperación' : 'Yo lo encontré' }}</button>
+          }
           <div style="height:8px"></div>
           <button class="btn sec btn-ic" (click)="fi.contactar(it)"><app-svg [markup]="iChat" [size]="18" [sw]="1.8" /> Contactar de forma segura</button>
         } @else {
           <div class="card">
             <b>Solicitudes de recuperación: {{ nSolicitudes }}</b>
-            <div class="mut">Cuando el objeto regrese con su dueño, confírmalo para cerrar el reporte.</div>
+            @if (nSolicitudes > 0) {
+              <div class="mut" style="margin:6px 0 8px">Usuarios interesados en coordinar la entrega:</div>
+              @for (sol of it.solicitudes || []; track $index) {
+                <div class="row" style="align-items:center;justify-content:space-between;padding:8px 0;border-top:1px solid var(--bd)">
+                  <span>{{ sol }}</span>
+                  <button class="btn sm" (click)="confirmar()">Confirmar entrega</button>
+                </div>
+              }
+            } @else {
+              <div class="mut" style="margin-top:4px">Aún no hay solicitudes. Cuando alguien solicite recuperar o avise que encontró el objeto, aparecerá aquí.</div>
+            }
           </div>
         }
-        @if (mine || fi.isAdmin) {
+
+        @if ((mine && nSolicitudes === 0) || auth.isAdmin) {
           <div style="height:8px"></div>
           <button class="btn" (click)="confirmar()">Confirmar recuperación</button>
         }
@@ -63,7 +99,7 @@ import { SvgComponent } from './svg.component';
         <button class="btn sec" (click)="verCoincidencias()">Ver coincidencias</button>
       }
 
-      @if (fi.isAdmin) {
+      @if (auth.isAdmin) {
         <div style="height:8px"></div>
         @if (it.moderacion === 'revision') {
           <button class="btn" (click)="aprobar()">Aprobar publicación</button>
@@ -77,28 +113,47 @@ import { SvgComponent } from './svg.component';
     }
   `
 })
-export class DetailComponent {
+export class DetailComponent implements OnInit {
   fi = inject(FinditService);
+  auth = inject(AuthService);
+  private locService = inject(LocationService);
+  private route = inject(ActivatedRoute);
   private router = inject(Router);
   private location = inject(Location);
+
   it: Item | undefined;
+  direccionMapa = '';
   iPin = PIN;
   iCal = CAL;
   iUser = USERCHECK;
   iChat = CHAT;
 
-  constructor() {
-    const id = Number(inject(ActivatedRoute).snapshot.paramMap.get('id'));
+  async ngOnInit(): Promise<void> {
+    const id = Number(this.route.snapshot.paramMap.get('id'));
     this.it = this.fi.allItems().find(i => i.id === id);
-    if (!this.it) this.router.navigate(['/inicio']);
+    const fresh = await this.fi.refreshItem(id);
+    if (fresh) this.it = fresh;
+    if (!this.it) {
+      void this.router.navigate(['/inicio']);
+      return;
+    }
+
+    if (this.it.coords) {
+      const addr = await this.locService.reverseGeocode(this.it.coords.lat, this.it.coords.lng);
+      if (addr) this.direccionMapa = addr;
+    }
   }
 
   get mine(): boolean { return !!this.it && this.fi.esAutor(this.it); }
   get recuperado(): boolean { return this.it?.estado === 'recuperado'; }
   get nSolicitudes(): number { return this.it?.solicitudes?.length || 0; }
+  get yaSolicite(): boolean {
+    const em = this.auth.user?.email?.toLowerCase();
+    return !!em && !!this.it?.solicitudes?.some(s => s.toLowerCase() === em);
+  }
   get icono(): string { return catSvg(this.it ? this.it.cat : 'Otros'); }
+  get mapsUrl(): string { return this.it?.coords ? this.locService.googleMapsUrl(this.it.coords) : ''; }
 
-  /** 2026-11-28 → 28 nov 2026 */
   get fechaCorta(): string {
     const meses = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
     const [a, m, d] = (this.it?.fecha || '').split('-');
@@ -107,28 +162,25 @@ export class DetailComponent {
 
   volver(): void {
     if (window.history.length > 1) this.location.back();
-    else this.router.navigate(['/inicio']);
+    else void this.router.navigate(['/inicio']);
   }
 
   solicitar(): void {
     if (!this.it) return;
-    if (this.it.tipo === 'found') this.fi.solicitar(this.it);
-    else this.fi.contactar(this.it);
-    this.volver();
+    this.fi.solicitar(this.it);
   }
 
   confirmar(): void {
-    if (!this.it) return;
-    this.fi.confirmarRecuperacion(this.it);
+    if (this.it) this.fi.confirmarRecuperacion(this.it);
   }
 
   aprobar(): void {
     if (this.it) this.fi.aprobar(this.it);
   }
 
-  marcar(): void {
+  async marcar(): Promise<void> {
     if (!this.it) return;
-    this.fi.marcarRevision(this.it);
+    await this.fi.marcarRevision(this.it);
     this.volver();
   }
 
@@ -136,12 +188,12 @@ export class DetailComponent {
     if (!this.it) return;
     if (confirm('¿Eliminar esta publicación? No se puede deshacer.')) {
       this.fi.eliminarItem(this.it.id);
-      this.router.navigate(['/inicio']);
+      void this.router.navigate(['/inicio']);
     }
   }
 
   verCoincidencias(): void {
     this.fi.last = this.it || null;
-    this.router.navigate(['/coincidencias']);
+    void this.router.navigate(['/coincidencias']);
   }
 }

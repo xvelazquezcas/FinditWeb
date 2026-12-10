@@ -1,7 +1,7 @@
 import { Component, Input, OnChanges } from '@angular/core';
 import { DomSanitizer, SafeHtml } from '@angular/platform-browser';
 
-/** Dibuja un ícono SVG a partir del contenido interno (paths, círculos...). */
+/** Componente visual puro: dibuja un ícono SVG a partir de su contenido interno. */
 @Component({
   selector: 'app-svg',
   standalone: true,

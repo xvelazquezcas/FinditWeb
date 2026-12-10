@@ -1,13 +1,17 @@
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { APP_INITIALIZER, ApplicationConfig, isDevMode, provideZoneChangeDetection } from '@angular/core';
 import { provideRouter, withHashLocation } from '@angular/router';
 import { provideServiceWorker } from '@angular/service-worker';
 import { routes } from './app.routes';
-import { FinditService } from './findit.service';
+import { authInterceptor } from './core/interceptors/auth.interceptor';
+import { FinditService } from './features/reports/findit.service';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideZoneChangeDetection({ eventCoalescing: true }),
-    // Carga reportes, usuarios y fotos desde IndexedDB y Cache Storage antes de activar rutas
+    // Cliente HTTP + Interceptor JWT para conectar con API-FindIt
+    provideHttpClient(withInterceptors([authInterceptor])),
+    // Carga estado offline (IndexedDB + Cache Storage), comunidades y fotos antes de activar rutas
     {
       provide: APP_INITIALIZER,
       useFactory: (fi: FinditService) => () => fi.init(),

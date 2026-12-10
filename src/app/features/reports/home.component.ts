@@ -1,9 +1,10 @@
 import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { Item, Tipo } from '../../core/models/models';
+import { NotificationService } from '../../core/services/notification.service';
+import { ItemCardComponent } from '../../shared/components/item-card.component';
 import { FinditService } from './findit.service';
-import { Item, Tipo } from './models';
-import { ItemCardComponent } from './item-card.component';
 
 @Component({
   selector: 'app-home',
@@ -51,7 +52,7 @@ import { ItemCardComponent } from './item-card.component';
     @if (lista.length) {
       <div class="list">
         @for (i of lista; track i.id) {
-          <app-item-card [it]="i" [pend]="fi.queue.includes(i)" />
+          <app-item-card [it]="i" [pend]="fi.queue.includes(i)" (selectItem)="abrir($event)" />
         }
       </div>
     } @else {
@@ -61,6 +62,9 @@ import { ItemCardComponent } from './item-card.component';
 })
 export class HomeComponent {
   fi = inject(FinditService);
+  private notif = inject(NotificationService);
+  private router = inject(Router);
+
   filtros: { id: 'all' | Tipo; label: string }[] = [
     { id: 'all', label: 'Todos' },
     { id: 'lost', label: 'Perdidos' },
@@ -87,8 +91,12 @@ export class HomeComponent {
     });
   }
 
+  abrir(it: Item): void {
+    void this.router.navigate(['/objeto', it.id]);
+  }
+
   instalar(): void {
     this.fi.install = false;
-    this.fi.toast('App instalada (simulación)');
+    this.notif.toast('App instalada (simulación)');
   }
 }

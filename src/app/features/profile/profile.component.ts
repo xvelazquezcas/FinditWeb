@@ -1,8 +1,10 @@
 import { Component, inject } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
-import { FinditService } from './findit.service';
-import { Item, User } from './models';
-import { ItemCardComponent } from './item-card.component';
+import { Item, User } from '../../core/models/models';
+import { AuthService } from '../../core/services/auth.service';
+import { NotificationService } from '../../core/services/notification.service';
+import { ItemCardComponent } from '../../shared/components/item-card.component';
+import { FinditService } from '../reports/findit.service';
 
 @Component({
   selector: 'app-profile',
@@ -24,14 +26,14 @@ import { ItemCardComponent } from './item-card.component';
     @if (mine.length) {
       <div class="list">
         @for (i of mine; track i.id) {
-          <app-item-card [it]="i" [pend]="fi.queue.includes(i)" />
+          <app-item-card [it]="i" [pend]="fi.queue.includes(i)" (selectItem)="abrir($event)" />
         }
       </div>
     } @else {
       <p class="mut">Aún no has reportado objetos.</p>
     }
 
-    @if (fi.isAdmin) {
+    @if (auth.isAdmin) {
       <button class="btn" style="margin:6px 0" routerLink="/admin">Panel de administración</button>
     }
     <button class="btn sec" style="margin:6px 0" routerLink="/pwa">Ver elementos PWA</button>
@@ -39,14 +41,21 @@ import { ItemCardComponent } from './item-card.component';
   `
 })
 export class ProfileComponent {
+  auth = inject(AuthService);
   fi = inject(FinditService);
+  private notif = inject(NotificationService);
   private router = inject(Router);
 
-  get u(): User { return this.fi.user as User; }
-  get mine(): Item[] { return this.fi.allItems().filter(i => i.autor === this.fi.user?.email); }
+  get u(): User { return this.auth.user as User; }
+  get mine(): Item[] { return this.fi.allItems().filter(i => i.autor === this.auth.user?.email); }
+
+  abrir(it: Item): void {
+    void this.router.navigate(['/objeto', it.id]);
+  }
 
   logout(): void {
-    this.fi.logout();
-    this.router.navigate(['/comunidades']);
+    this.notif.clearOnLogout();
+    this.auth.logout();
+    void this.router.navigate(['/comunidades']);
   }
 }

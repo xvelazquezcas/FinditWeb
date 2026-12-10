@@ -1,8 +1,10 @@
 import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { FinditService } from './findit.service';
-import { Item, User } from './models';
+import { Item, User } from '../../core/models/models';
+import { AuthService } from '../../core/services/auth.service';
+import { NotificationService } from '../../core/services/notification.service';
+import { FinditService } from '../reports/findit.service';
 
 @Component({
   selector: 'app-admin',
@@ -44,8 +46,6 @@ import { Item, User } from './models';
                     <div class="acts">
                       @if (i.moderacion === 'revision') {
                         <button class="btn sm" (click)="fi.aprobar(i)">Aprobar</button>
-                      }
-                      @if (i.moderacion === 'revision') {
                         <button class="btn beige sm" (click)="eliminarReporte(i)">Eliminar</button>
                       } @else {
                         <button class="btn beige sm" (click)="ver(i)">Ver</button>
@@ -69,7 +69,7 @@ import { Item, User } from './models';
               <tr><th>Usuario</th><th>Correo</th><th>Rol</th><th>Reportes</th><th>Acciones</th></tr>
             </thead>
             <tbody>
-              @for (u of fi.users; track u.email) {
+              @for (u of auth.users; track u.email) {
                 <tr>
                   <td>{{ u.nombre }}</td>
                   <td class="mut">{{ u.email }}</td>
@@ -114,7 +114,10 @@ import { Item, User } from './models';
 })
 export class AdminComponent {
   fi = inject(FinditService);
+  auth = inject(AuthService);
+  private notif = inject(NotificationService);
   private router = inject(Router);
+
   tabs: { id: 'reportes' | 'usuarios' | 'categorias'; label: string }[] = [
     { id: 'reportes', label: 'Reportes' },
     { id: 'usuarios', label: 'Usuarios' },
@@ -132,7 +135,7 @@ export class AdminComponent {
   }
 
   usuarioDe(i: Item): string {
-    const u = this.fi.users.find(x => x.email === i.autor);
+    const u = this.auth.users.find(x => x.email === i.autor);
     return u?.mat || (i.autor ? i.autor.split('@')[0] : '—');
   }
 
@@ -142,21 +145,20 @@ export class AdminComponent {
     return 'Publicado';
   }
 
-  ver(i: Item): void { this.router.navigate(['/objeto', i.id]); }
+  ver(i: Item): void { void this.router.navigate(['/objeto', i.id]); }
 
   puedeEliminar(u: User): boolean {
-    return u.rol !== 'admin' && u.email !== this.fi.user?.email;
+    return u.rol !== 'admin' && u.email !== this.auth.user?.email;
   }
 
   eliminarUsuario(u: User): void {
-    if (confirm('¿Eliminar a ' + u.nombre + '?')) this.fi.deleteUser(u.email);
+    if (confirm('¿Eliminar a ' + u.nombre + '?')) this.auth.deleteUser(u.email);
   }
 
   eliminarReporte(i: Item): void {
     if (confirm('¿Eliminar "' + i.titulo + '"?')) this.fi.eliminarItem(i.id);
   }
 
-  /** Descarga todas las publicaciones en un archivo CSV (abre en Excel). */
   exportar(): void {
     const celda = (v: string) => '"' + (v || '').replace(/"/g, '""') + '"';
     const filas = [['Reporte', 'Tipo', 'Categoría', 'Lugar', 'Fecha', 'Usuario', 'Estado']];
@@ -170,7 +172,7 @@ export class AdminComponent {
     a.download = 'findit-reportes.csv';
     a.click();
     URL.revokeObjectURL(url);
-    this.fi.toast('Archivo exportado');
+    this.notif.toast('Archivo exportado');
   }
 
   agregar(): void {

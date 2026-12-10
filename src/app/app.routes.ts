@@ -1,19 +1,19 @@
 import { Routes } from '@angular/router';
-import { adminGuard, authGuard, guestGuard, verifyGuard } from './auth.guard';
-import { ComunidadesComponent } from './comunidades.component';
-import { VerifyComponent } from './verify.component';
-import { LoginComponent } from './login.component';
-import { RegisterComponent } from './register.component';
-import { RecoverComponent } from './recover.component';
-import { HomeComponent } from './home.component';
-import { NewReportComponent } from './new-report.component';
-import { MatchesComponent } from './matches.component';
-import { AlertsComponent } from './alerts.component';
-import { ProfileComponent } from './profile.component';
-import { EditProfileComponent } from './edit-profile.component';
-import { AdminComponent } from './admin.component';
-import { PwaInfoComponent } from './pwa-info.component';
-import { DetailComponent } from './detail.component';
+import { adminGuard, authGuard, guestGuard, verifyGuard } from './core/guards/auth.guard';
+import { AdminComponent } from './features/admin/admin.component';
+import { AlertsComponent } from './features/alerts/alerts.component';
+import { ComunidadesComponent } from './features/auth/comunidades.component';
+import { LoginComponent } from './features/auth/login.component';
+import { RecoverComponent } from './features/auth/recover.component';
+import { RegisterComponent } from './features/auth/register.component';
+import { VerifyComponent } from './features/auth/verify.component';
+import { EditProfileComponent } from './features/profile/edit-profile.component';
+import { ProfileComponent } from './features/profile/profile.component';
+import { PwaInfoComponent } from './features/pwa/pwa-info.component';
+import { DetailComponent } from './features/reports/detail.component';
+import { HomeComponent } from './features/reports/home.component';
+import { MatchesComponent } from './features/reports/matches.component';
+import { NewReportComponent } from './features/reports/new-report.component';
 
 export const routes: Routes = [
   { path: '', pathMatch: 'full', redirectTo: 'comunidades' },

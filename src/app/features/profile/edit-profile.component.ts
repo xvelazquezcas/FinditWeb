@@ -1,7 +1,8 @@
 import { Component, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
-import { FinditService } from './findit.service';
+import { AuthService } from '../../core/services/auth.service';
+import { NotificationService } from '../../core/services/notification.service';
 
 @Component({
   selector: 'app-edit-profile',
@@ -12,7 +13,7 @@ import { FinditService } from './findit.service';
     <label>Nombre</label>
     <input [(ngModel)]="f.nombre">
     <label>Correo electrónico</label>
-    <input [value]="fi.user?.email" disabled>
+    <input [value]="auth.user?.email" disabled>
     <label>Matrícula</label>
     <input placeholder="Ej. 2024001234" [(ngModel)]="f.mat">
     <h2 style="font-size:15px;margin-top:16px">Cambiar contraseña (opcional)</h2>
@@ -25,16 +26,19 @@ import { FinditService } from './findit.service';
   `
 })
 export class EditProfileComponent {
-  fi = inject(FinditService);
+  auth = inject(AuthService);
+  private notif = inject(NotificationService);
   private router = inject(Router);
-  f = { nombre: this.fi.user?.nombre || '', mat: this.fi.user?.mat || '', pw: '', pw2: '' };
+  f = { nombre: this.auth.user?.nombre || '', mat: this.auth.user?.mat || '', pw: '', pw2: '' };
 
   async guardar(): Promise<void> {
-    const err = await this.fi.updateProfile(this.f.nombre, this.f.mat, this.f.pw, this.f.pw2);
-    if (err) { this.fi.toast(err); return; }
-    this.fi.toast('Perfil actualizado');
-    this.router.navigate(['/perfil']);
+    const err = await this.auth.updateProfile(this.f.nombre, this.f.mat, this.f.pw, this.f.pw2);
+    if (err) { this.notif.toast(err); return; }
+    this.notif.toast('Perfil actualizado');
+    await this.router.navigate(['/perfil']);
   }
 
-  cancelar(): void { this.router.navigate(['/perfil']); }
+  cancelar(): void {
+    void this.router.navigate(['/perfil']);
+  }
 }

@@ -1,11 +1,13 @@
 import { Injectable } from '@angular/core';
-import { Item, User } from './models';
+import { Comunidad, Item, Notif, User } from '../models/models';
 
 export interface StoredState {
   items: Item[];
   queue: Item[];
   users: User[];
   categorias: string[];
+  comunidades?: Comunidad[];
+  notifs?: Notif[];
 }
 
 const DB_NAME = 'findit-db';
@@ -17,12 +19,17 @@ const PHOTO_CACHE_NAME = 'findit-fotos-v1';
 const DATA_CACHE_NAME = 'findit-datos-v1';
 const DATA_CACHE_KEY = '/findit-cache/estado.json';
 
+const KEY_SESSION = 'findit-session';
+const KEY_TOKEN = 'findit-jwt';
+const KEY_THEME = 'findit-tema';
+const KEY_COMUNIDAD = 'findit-comunidad-id';
+const KEY_LEGACY = 'findit';
+
 /**
- * Almacenamiento PWA sin conexión:
- * - Cache Storage (`findit-fotos-v1`) guarda las imágenes binarias de los reportes.
- * - IndexedDB (`findit-db`) guarda múltiples reportes, cola offline, usuarios y categorías.
- * - Si algún navegador/contexto no soporta Cache API (ej. HTTP en red local sin HTTPS),
- *   usa IndexedDB como respaldo transparente para las imágenes.
+ * Adaptador único de almacenamiento PWA:
+ * - Cache Storage (`findit-fotos-v1`): guarda imágenes binarias de reportes.
+ * - IndexedDB (`findit-db`) + espejo Cache Storage (`findit-datos-v1`): guarda reportes, cola offline, comunidades y usuarios.
+ * - Preferencias ligeras (sesión, token JWT, tema, comunidad seleccionada): encapsuladas aquí para que ningún componente acceda directo a localStorage.
  */
 @Injectable({ providedIn: 'root' })
 export class StorageService {
@@ -32,6 +39,53 @@ export class StorageService {
   get supportsCacheApi(): boolean {
     return typeof window !== 'undefined' && 'caches' in window;
   }
+
+  // =================== PREFERENCIAS LIGERAS (SESIÓN / TOKEN / TEMA) ===================
+
+  getPref(key: string): string | null {
+    try { return localStorage.getItem(key); } catch { return null; }
+  }
+
+  setPref(key: string, value: string): void {
+    try { localStorage.setItem(key, value); } catch { /* ignorar */ }
+  }
+
+  removePref(key: string): void {
+    try { localStorage.removeItem(key); } catch { /* ignorar */ }
+  }
+
+  getSessionEmail(): string | null { return this.getPref(KEY_SESSION); }
+  setSessionEmail(email: string | null): void {
+    if (email) this.setPref(KEY_SESSION, email);
+    else this.removePref(KEY_SESSION);
+  }
+
+  getToken(): string | null { return this.getPref(KEY_TOKEN); }
+  setToken(token: string | null): void {
+    if (token) this.setPref(KEY_TOKEN, token);
+    else this.removePref(KEY_TOKEN);
+  }
+  clearAuthToken(): void { this.removePref(KEY_TOKEN); }
+
+  getTheme(): string | null { return this.getPref(KEY_THEME); }
+  setTheme(tema: string): void { this.setPref(KEY_THEME, tema); }
+
+  getSelectedComunidadId(): number | null {
+    const raw = this.getPref(KEY_COMUNIDAD);
+    if (!raw) return null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+
+  setSelectedComunidadId(id: number | null): void {
+    if (id) this.setPref(KEY_COMUNIDAD, String(id));
+    else this.removePref(KEY_COMUNIDAD);
+  }
+
+  getLegacyRawState(): string | null { return this.getPref(KEY_LEGACY); }
+  clearLegacyRawState(): void { this.removePref(KEY_LEGACY); }
+
+  // =================== INDEXEDDB ===================
 
   private openDb(): Promise<IDBDatabase> {
     if (this.dbPromise) return this.dbPromise;
@@ -96,15 +150,13 @@ export class StorageService {
     });
   }
 
-  // =================== ESTADO (REPORTES, COLA OFFLINE, USUARIOS) ===================
+  // =================== ESTADO OFFLINE (REPORTES, COLA, COMUNIDADES, USUARIOS) ===================
 
   async saveState(state: StoredState): Promise<void> {
-    // Guardar en IndexedDB (principal)
     try {
       await this.idbPut(STORE_STATE, STATE_KEY, state);
-    } catch { /* intentar respaldo en Cache Storage */ }
+    } catch { /* intentar espejo en Cache Storage */ }
 
-    // Espejo en Cache Storage para disponibilidad offline inmediata
     if (this.supportsCacheApi) {
       try {
         const cache = await caches.open(DATA_CACHE_NAME);
@@ -117,13 +169,11 @@ export class StorageService {
   }
 
   async loadState(): Promise<StoredState | null> {
-    // 1. Intentar leer desde IndexedDB
     try {
       const state = await this.idbGet<StoredState>(STORE_STATE, STATE_KEY);
       if (state) return state;
-    } catch { /* probar Cache Storage */ }
+    } catch { /* probar respaldo Cache Storage */ }
 
-    // 2. Respaldo desde Cache Storage
     if (this.supportsCacheApi) {
       try {
         const cache = await caches.open(DATA_CACHE_NAME);
@@ -131,7 +181,6 @@ export class StorageService {
         if (res) return (await res.json()) as StoredState;
       } catch { /* ignorar */ }
     }
-
     return null;
   }
 
@@ -141,7 +190,6 @@ export class StorageService {
     return `/findit-cache/fotos/item-${itemId}`;
   }
 
-  /** Guarda una imagen (Blob) en Cache Storage y devuelve su llave y Object URL lista para <img>. */
   async savePhoto(itemId: number, blob: Blob): Promise<{ key: string; url: string }> {
     const key = this.photoKeyFor(itemId);
     let saved = false;
@@ -171,28 +219,27 @@ export class StorageService {
     return { key, url };
   }
 
-  /** Recupera una imagen desde Cache Storage (o respaldo IndexedDB) y devuelve su Object URL. */
-  async getPhotoUrl(key: string): Promise<string | undefined> {
+  async getPhotoBlob(key: string): Promise<Blob | undefined> {
     if (!key) return undefined;
-    const cachedUrl = this.objectUrls.get(key);
-    if (cachedUrl) return cachedUrl;
-
-    let blob: Blob | undefined;
-
     if (this.supportsCacheApi) {
       try {
         const cache = await caches.open(PHOTO_CACHE_NAME);
         const res = await cache.match(key);
-        if (res) blob = await res.blob();
+        if (res) return await res.blob();
       } catch { /* probar respaldo IndexedDB */ }
     }
-
-    if (!blob) {
-      try {
-        blob = await this.idbGet<Blob>(STORE_PHOTOS_FALLBACK, key);
-      } catch { /* ignorar */ }
+    try {
+      return await this.idbGet<Blob>(STORE_PHOTOS_FALLBACK, key);
+    } catch {
+      return undefined;
     }
+  }
 
+  async getPhotoUrl(key: string): Promise<string | undefined> {
+    if (!key) return undefined;
+    const cachedUrl = this.objectUrls.get(key);
+    if (cachedUrl) return cachedUrl;
+    const blob = await this.getPhotoBlob(key);
     if (!blob) return undefined;
     const url = URL.createObjectURL(blob);
     this.objectUrls.set(key, url);
@@ -222,15 +269,10 @@ export class StorageService {
       URL.revokeObjectURL(url);
     }
     this.objectUrls.clear();
-
     if (this.supportsCacheApi) {
-      try {
-        await caches.delete(PHOTO_CACHE_NAME);
-      } catch { /* ignorar */ }
+      try { await caches.delete(PHOTO_CACHE_NAME); } catch { /* ignorar */ }
     }
-    try {
-      await this.idbClear(STORE_PHOTOS_FALLBACK);
-    } catch { /* ignorar */ }
+    try { await this.idbClear(STORE_PHOTOS_FALLBACK); } catch { /* ignorar */ }
   }
 
   async countPhotos(): Promise<number> {
@@ -243,7 +285,7 @@ export class StorageService {
     }
     try {
       const db = await this.openDb();
-      return await new Promise<number>((resolve) => {
+      return await new Promise<number>(resolve => {
         const tx = db.transaction(STORE_PHOTOS_FALLBACK, 'readonly');
         const req = tx.objectStore(STORE_PHOTOS_FALLBACK).count();
         req.onsuccess = () => resolve(req.result || 0);
@@ -251,53 +293,6 @@ export class StorageService {
       });
     } catch {
       return 0;
-    }
-  }
-
-  // =================== UTILIDADES DE IMAGEN ===================
-
-  /**
-   * Comprime y redimensiona imágenes grandes (máx. 1280px) para ahorrar caché y
-   * acelerar el renderizado offline sin perder calidad visual apreciable.
-   */
-  async optimizeImage(file: File, maxDim = 1280, quality = 0.82): Promise<Blob> {
-    try {
-      const imgUrl = URL.createObjectURL(file);
-      try {
-        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-          const el = new Image();
-          el.onload = () => resolve(el);
-          el.onerror = () => reject(new Error('No se pudo leer la imagen'));
-          el.src = imgUrl;
-        });
-
-        let { width, height } = img;
-        if (width <= maxDim && height <= maxDim && file.size <= 500 * 1024) {
-          return file;
-        }
-        if (width > maxDim || height > maxDim) {
-          const ratio = Math.min(maxDim / width, maxDim / height);
-          width = Math.round(width * ratio);
-          height = Math.round(height * ratio);
-        }
-
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) return file;
-        ctx.drawImage(img, 0, 0, width, height);
-
-        const mime = file.type === 'image/png' ? 'image/webp' : file.type;
-        const compressed = await new Promise<Blob | null>((resolve) =>
-          canvas.toBlob(b => resolve(b), mime, quality)
-        );
-        return compressed && compressed.size < file.size ? compressed : file;
-      } finally {
-        URL.revokeObjectURL(imgUrl);
-      }
-    } catch {
-      return file;
     }
   }
 
@@ -310,9 +305,7 @@ export class StorageService {
       const mime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) {
-        bytes[i] = bin.charCodeAt(i);
-      }
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
       return new Blob([bytes], { type: mime });
     } catch {
       return null;

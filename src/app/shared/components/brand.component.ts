@@ -1,8 +1,8 @@
 import { Component, Input } from '@angular/core';
-import { LOGO } from './models';
+import { LOGO } from '../../core/models/models';
 import { SvgComponent } from './svg.component';
 
-/** Logo + nombre + (título o frase) de las pantallas sin sesión. */
+/** Componente visual puro: logo + nombre + título/frase de cabecera. */
 @Component({
   selector: 'app-brand',
   standalone: true,
